@@ -231,7 +231,6 @@ These are a starting set. The orchestrator creates a project role when a job nee
 | Path | Contents |
 |---|---|
 | `skills/orchestrate/` | The orchestrator's operating procedure, with references for the harness, git and roles, `scripts/tidy.mjs` for the close, `scripts/launch.mjs` to run a builder in an Orca terminal, `scripts/worktree.mjs` to set up and remove worktrees, and `scripts/pr-assets.mjs` and `scripts/watch-pr.mjs` for pull requests |
-| `skills/stories/` | How to write, split and maintain stories, with templates |
 | `skills/install/` | The project setup, and the assets it copies |
 | `agents/` | The shipped role contracts |
 | `hooks/` | The guard, and `check-guard.mjs`, its cases: run `node hooks/check-guard.mjs` after changing it |

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.0 — 2026-11-26
+
+
+
 ## 0.13.2 — 2026-11-26
 
 The guard stops growing against bypasses. Since 0.9.0 it grew from 411 to 906 lines. Between 0.11.2 and 0.13.1 its cases went from 114 to 301. Most of that work closed bypasses that only reviews found (globs, symlinks, `env -S`, quoting), and each fix revealed more.

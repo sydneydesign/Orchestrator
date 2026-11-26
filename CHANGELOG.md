@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 — 2026-11-26
+
+A board can show each story's design phase instead of its test status. a project needs it: there, `ready/` (accepted) and `lock/` (screen approved) are what mark progress, and the project itself changes nothing.
+
+
 ## 0.14.0 — 2026-11-26
 
 

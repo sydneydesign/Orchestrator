@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 — 2026-11-27
+
+
+- `--dry-run` also prints how many pieces bring a description and links. On a project: 47 pieces, 47 with a description, 26 with links (63 links).
+
 ## 0.16.0 — 2026-11-27
 
 Every session orchestrates, wherever it was opened. The human works in Orca with several tabs at once, one per topic, each in the worktree or branch it needs, and expects each tab to orchestrate. Under 0.13.0 a tab opened in a linked worktree was a worker: the guard kept it from loading the procedure, so it worked with no briefs, reviewer, designer or stories. Before 0.13.0, Orca's worker sessions had the same gap: 15 of a project's 16 design-system sessions, from 6 to 23 November, never loaded the procedure.

@@ -188,9 +188,19 @@ const removeTree = (w) => {
   if (dirty === null || dirty.trim()) { failed.push(`worktree ${w.path} (has changes)`); return false; }
   try { teardown(w.path, mainPath, worktreeConfig(w.path, mainPath)); }
   catch (e) { failed.push(`worktree ${w.path} (teardown: ${e.message})`); return false; }
+  // A block's worktree that Orca made (block.mjs) goes through Orca, so its sidebar forgets it too. The branch
+  // stays: the lines below delete it as for any other worktree.
+  if (removedByOrca(w.path)) return true;
   if (git(["worktree", "remove", w.path]) === null) { failed.push(`worktree ${w.path}`); return false; }
   return true;
 };
+function removedByOrca(dir) {
+  if (!process.env.ORCA_TERMINAL_HANDLE || path.resolve(dir).startsWith(path.resolve(mainPath, ".claude", "worktrees"))) return false;
+  try {
+    const out = execFileSync("orca", ["worktree", "rm", "--worktree", `path:${dir}`, "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60000 });
+    return JSON.parse(out).ok === true && !existsSync(dir);
+  } catch { return false; }
+}
 for (const n of removableWork) rmSync(path.join(workDir, n), { recursive: true, force: true });
 for (const b of mainCheckout ? branches : []) {
   const w = worktreeOf(b);

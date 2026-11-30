@@ -23,8 +23,6 @@ Pick a profile for each block of work. The work decides. Write the profile and i
 | **Live** | The human watches the result on localhost as it lands, or the block's stories share files | One subagent at a time, in the block's worktree, which your session entered | Subagents, in parallel |
 | **Isolated** | Stories with disjoint files and parallel writers | A subagent each, with `isolation: worktree`, on its story's branch | Subagents, in your checkout |
 
-In the isolated profile, a builder runs in its own Orca terminal instead when the project opts in with `orca.builders: "terminal"` and your session runs inside Orca (`references/orca.md`). Everything else stays a subagent.
-
 When in doubt, choose live. A new worktree starts without dependencies or ignored files (`.env`, build output) unless `.orchestrator.json` → `worktree` sets them up, never with a dev server, and the human cannot see the work on localhost before the merge. A block of coupled UI stories ran faster live than isolated.
 
 ## Placement

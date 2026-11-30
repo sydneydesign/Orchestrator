@@ -174,7 +174,6 @@ A bug is never a new story: it is a failing marker on the criterion it breaks. A
 | `copy` | The copy master document and voice rules. Enables the `copywriter` role. |
 | `design` | The design source. Enables the `designer` role. |
 | `roles` | Project roles and whether each one may write |
-| `orca.builders` | Optional. `"terminal"` runs each builder of an isolated block in its own Orca terminal, so you can watch it, when the orchestrator runs inside Orca. Everything else stays a subagent. See `skills/orchestrate/references/orca.md`. |
 | `worktree` | Optional. What a new worktree needs before an agent starts in it: `setup` commands (an install, a code generator), ignored files to `copy` (`.env`), and `teardown` commands for its removal. The install registers `.orchestrator/worktree.mjs` as Claude Code's worktree hooks only when this key exists. |
 | `tidy.caches` | Optional. Ignored folders that rebuild themselves and grow (a screenshot cache, for example). The close clears them. |
 | `git` | Protected branches, whether pushes need confirmation, broad `git add`, the code owner |
@@ -231,7 +230,7 @@ These are a starting set. The orchestrator creates a project role when a job nee
 
 | Path | Contents |
 |---|---|
-| `skills/orchestrate/` | The orchestrator's operating procedure, with references for the harness, git and roles, `scripts/tidy.mjs` for the close, `scripts/launch.mjs` to run a builder in an Orca terminal, `scripts/worktree.mjs` to set up and remove worktrees, and `scripts/pr-assets.mjs` and `scripts/watch-pr.mjs` for pull requests |
+| `skills/orchestrate/` | The orchestrator's operating procedure, with references for the harness, git and roles, `scripts/tidy.mjs` for the close, `scripts/block.mjs` to open a block as a child worktree with its own session in Orca, `scripts/worktree.mjs` to set up and remove worktrees, and `scripts/pr-assets.mjs` and `scripts/watch-pr.mjs` for pull requests |
 | `skills/install/` | The project setup, and the assets it copies |
 | `agents/` | The shipped role contracts |
 | `hooks/` | The guard, and `check-guard.mjs`, its cases: run `node hooks/check-guard.mjs` after changing it |
@@ -246,6 +245,8 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the changes in each version. After an upd
 **From 0.13.1 to 0.13.2.** Nothing to change. No code changed: the guard's scope is now written down (`harness.md` → **What the guard is for**).
 
 **From 0.13.0 to 0.13.1.** Nothing to change. A project with its own copy of `worktree.mjs` copies it again, so the guard can tell a worktree that ran its setup.
+
+**From 0.16.0 to 0.17.0.** Delete the `orca` key from `.orchestrator.json` if it has one. A project with its own copy of `tidy.mjs` copies `block.mjs` next to it.
 
 **From 0.12.0 to 0.13.0.** Nothing to change for the hierarchy: the guard and the procedure carry it. A project whose own rules have the orchestrator switch the main checkout (a live block, an exploration) drops that rule. To give isolated agents a ready worktree, add `"worktree": { "setup": [...], "copy": [...], "teardown": [...] }` to `.orchestrator.json` and rerun `/orchestrator:install`, or do its step 5.3 by hand: copy `scripts/worktree.mjs` to `.orchestrator/worktree.mjs` and register the two hooks. With the hooks, Claude Code keeps every subagent's worktree when it finishes; the close's `tidy.mjs` removes the ones nobody committed to. A project with its own copy of `tidy.mjs` or `launch.mjs` copies `worktree.mjs` next to it, since both import it.
 

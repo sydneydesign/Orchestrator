@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.17.0 — 2026-11-30
+
+A block of work opens in Orca as a child of the main checkout, with its own session. The human wants each block as a child tab under the project, not a loose folder. Orca does not show worktrees under `.claude/worktrees/`, where 0.13.0 put them.
+
+- `scripts/block.mjs` creates the worktree with `orca worktree create`, parented to the main checkout, runs the project's `worktree` setup, and opens `claude --permission-mode <mode>` there with the block's first message. It refuses `bypassPermissions`. Outside Orca it exits 3, and the git route of 0.13.0 stays.
+- `tidy.mjs` removes a worktree Orca made through `orca worktree rm`, so the sidebar forgets it.
+- `scripts/launch.mjs`, `references/orca.md` and the `orca.builders` key are gone. No project used them.
+- Tested on Windows, Orca 1.4.279, in a project: the child showed under main, setup took 15 s, the session loaded the procedure, and no MCP prompt appeared.
+
 ## 0.16.0 — 2026-11-27
 
 Every session orchestrates, wherever it was opened. The human works in Orca with several tabs at once, one per topic, each in the worktree or branch it needs, and expects each tab to orchestrate. Under 0.13.0 a tab opened in a linked worktree was a worker: the guard kept it from loading the procedure, so it worked with no briefs, reviewer, designer or stories. Before 0.13.0, Orca's worker sessions had the same gap: 15 of a project's 16 design-system sessions, from 6 to 23 November, never loaded the procedure.

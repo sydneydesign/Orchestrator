@@ -149,7 +149,7 @@ export function mainBranch(dir, config) {
 export function baseRefSetting(root) {
   const userDir = process.env.CLAUDE_CONFIG_DIR || path.join(homedir(), ".claude");
   // Claude Code's default is "fresh" (origin's default branch). Here the default is "head": a builder needs the
-  // orchestrator's unpushed stories and locks, as launch.mjs requires. An explicit setting still wins.
+  // orchestrator's unpushed stories and locks. An explicit setting still wins.
   let value = "head";
   for (const file of [path.join(userDir, "settings.json"), path.join(root, ".claude", "settings.json"), path.join(root, ".claude", "settings.local.json")]) {
     try { const v = JSON.parse(stripBom(readFileSync(file, "utf8")))?.worktree?.baseRef; if (v === "fresh" || v === "head") value = v; } catch {}

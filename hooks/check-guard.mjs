@@ -10,10 +10,10 @@ import { fileURLToPath } from "node:url";
 const G = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "guard.mjs"));
 // realpath: on macOS the temp folder is reached through the /var -> /private/var link.
 const base = realpathSync(mkdtempSync(path.join(os.tmpdir(), "check-guard-")));
-const repo = (branch) => {
-  const d = path.join(base, branch.replace(/\W/g, "_"));
+const repo = (branch, config = { git: { protectedBranches: ["main"] } }, name = branch) => {
+  const d = path.join(base, name.replace(/\W/g, "_"));
   mkdirSync(path.join(d, ".orchestrator"), { recursive: true }); mkdirSync(path.join(d, "scripts/x"), { recursive: true }); mkdirSync(path.join(d, "tests"), { recursive: true });
-  writeFileSync(path.join(d, ".orchestrator.json"), JSON.stringify({ git: { protectedBranches: ["main"] } }));
+  writeFileSync(path.join(d, ".orchestrator.json"), JSON.stringify(config));
   writeFileSync(path.join(d, ".orchestrator/locked-tests.txt"), "scripts/x/guard.mjs\ntests/a.test.js\n");
   writeFileSync(path.join(d, "scripts/x/guard.mjs"), "x"); writeFileSync(path.join(d, "tests/a.test.js"), "x");
   const g = (...a) => execFileSync("git", a, { cwd: d, stdio: "ignore" });
@@ -40,6 +40,15 @@ execFileSync("git", ["update-ref", "refs/remotes/origin/pr-branch", "HEAD"], { c
 dirs.linkedTests = repo("linkedtests");
 { const d = dirs.linkedTests; mkdirSync(path.join(d, "real"), { recursive: true }); execFileSync("git", ["mv", "tests", "real/tests"], { cwd: d, stdio: "ignore" });
   try { symlinkSync(path.join("real", "tests"), path.join(d, "tests")); dirs.linkedTestsOk = true; } catch { dirs.linkedTestsOk = false; } }
+// Per-role paths and branches (0.18.0), shaped like a project's roles: one repository on explora/x, one on story/x.
+const ROLES = { git: { protectedBranches: ["main"] }, storiesDir: "producto", procedure: ".claude/skills/proj/SKILL.md", roles: {
+  designer: { readOnly: false, branches: ["explora/"], mayEditOnly: ["src/", "public/", "producto/pantallas/"], mayNotEdit: ["*.test.ts", "*.test.tsx"] },
+  "design-system": { readOnly: false, mayEditOnly: ["src/theme.css", "src/components/", "canvas/specimen/", "scripts/token-exceptions.json"], mayNotEdit: ["*.test.ts", "*.test.tsx"], verifyOnStop: true },
+  builder: { mayNotEdit: ["src/theme.css", "src/components/ui/", ".orchestrator.json", "CLAUDE.md", ".claude/"] },
+  auditor: { readOnly: true }, figma: { readOnly: true },
+} };
+dirs.roles = repo("explora/x", ROLES, "roles");
+dirs.rolesStory = repo("story/x", ROLES, "roles-story");
 // story/y has a commit of its own, so resetting main onto it moves main.
 for (const a of [["switch", "-q", "-c", "story/y"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "y"], ["switch", "-q", "main"]])
   execFileSync("git", a, { cwd: dirs.main, stdio: "ignore" });
@@ -360,9 +369,91 @@ const cases = [
   ["main","rm tests/{a,x/y}.test.js is blocked","rm tests/{a,x/y}.test.js","",2,"locked"],
   ["main","rm tests/{a,{b,c}}.test.js is blocked","rm tests/{a,{b,c}}.test.js","",2,"locked"],
   ["main","rm tests/\\a.test.js is blocked","rm tests/\\a.test.js","",2,"locked"],
+  // 0.18.0: per-role paths and branches (.orchestrator.json → roles.<name>), ported from a project's fork.
+  ["roles","designer: writes a screen on explora/","src/components/welcome/a.tsx","designer",0,"","Write"],
+  ["roles","designer with a plugin prefix: writes a screen","src/a.tsx","x:designer",0,"","Write"],
+  ["roles","designer: saves a capture","producto/pantallas/X/a-360.png","designer",0,"","Write"],
+  ["roles","designer: writes its report",".orchestrator/work/x/designer.md","designer",0,"","Write"],
+  ["roles","designer: cannot write a test (mayNotEdit)","src/data/a.test.ts","designer",2,"does not edit","Write"],
+  ["roles","designer: cannot write outside mayEditOnly","scripts/token-exceptions.json","designer",2,"does not edit","Write"],
+  ["roles","designer with a plugin prefix: cannot write outside mayEditOnly","scripts/x.mjs","x:designer",2,"does not edit","Write"],
+  ["roles","designer: cannot write stories","producto/stories/a.md","designer",2,"does not edit","Write"],
+  ["roles","designer: cannot write the run record",".orchestrator/work/runs.json","designer",2,"guard's own record","Write"],
+  ["roles","designer: commits on explora/","git commit -m x","designer",0,""],
+  ["roles","designer: sed -n reads outside its paths","sed -n 1,5p docs/a.mdx","designer",0,""],
+  ["roles","designer: cannot redirect outside its paths","echo x > scripts/token-exceptions.json","designer",2,"does not edit"],
+  ["roles","designer: BSD sed -i '' is read past its empty suffix","sed -i '' 's/a b/c/' docs/a.mdx","designer",2,"does not edit docs/a.mdx"],
+  ["roles","designer: creates the captures folder","mkdir producto/pantallas","designer",0,""],
+  ["roles","designer: a scratchpad log named by a variable passes","S={T}/pad; npx vite > $S/vite.log 2>&1","designer",0,""],
+  ["roles","designer: a variable naming a folder outside its paths is read","D=canvas; echo x > $D/a.mjs","designer",2,"does not edit"],
+  ["roles","designer: $( ) in a fixed folder outside its paths is blocked","echo x > canvas/$(date).mjs","designer",2,"does not edit"],
+  ["roles","designer: a fixed folder glued to a variable counts","echo x > canvas/a$X.mjs","designer",2,"does not edit"],
+  ["roles","designer: a backtick value is not trusted","D=`echo canvas`; echo x > $D/a.mjs","designer",0,"could name"],
+  ["roles","designer: a loop variable with no fixed folder asks","for d in canvas; do echo x > $d/a.mjs; done","designer",0,"could name"],
+  ["roles","designer: an unset variable with no fixed folder asks","echo x > $UNSET_GUARD_Q/a.tsx","designer",0,"outside designer's own"],
+  ["roles","designer: a .. in a loop list climbs out of the fixed folder","for f in ../canvas/a.mjs; do echo x > public/$f; done","designer",0,"could name"],
+  ["roles","designer: a .. after a variable asks","echo x > $d/../scripts/a.mjs","designer",0,"could name"],
+  ["roles","designer: > $null is the null device","echo x > $null","designer",0,""],
+  ["roles","designer: 2>nul is the null device","npm run lint 2>nul","designer",0,""],
+  ["roles","designer: cd - loses the folder: a relative write asks","cd - && echo x > a.tsx","designer",0,"could name"],
+  ["roles","designer: popd loses the folder: a relative write asks","popd; echo x > a.tsx","designer",0,"could name"],
+  ["roles","designer: a relative write after a lost cd asks","cd $X && echo x > a.tsx","designer",0,"could name"],
+  ["roles","design-system: HTML in a cat heredoc is text","cat > canvas/specimen/zz.html <<'E'\n<!doctype html><html><head><meta charset=\"utf-8\"></head></html>\nE","design-system",0,""],
+  ["roles","design-system: the cat heredoc's own target is checked","cat > scripts/zz.html <<'E'\n<p>x</p>\nE","design-system",2,"does not edit"],
+  ["rolesStory","designer: cannot write off its branches","src/a.tsx","designer",2,"works only on","Write"],
+  ["rolesStory","designer: cannot commit off its branches","git commit -m x","designer",2,"commits only on"],
+  ["rolesStory","designer: a variable in a fixed folder off its branches is blocked","echo x > src/$X.tsx","designer",2,"works only on"],
+  ["rolesStory","design-system: writes a token","src/theme.css","design-system",0,"","Write"],
+  ["rolesStory","design-system: writes a component","src/components/a project/a.tsx","design-system",0,"","Write"],
+  ["rolesStory","design-system: writes specimens","canvas/specimen/a.tsx","design-system",0,"","Write"],
+  ["rolesStory","design-system: cannot write logic","src/data/a.ts","design-system",2,"does not edit","Write"],
+  ["rolesStory","builder: writes logic","src/data/a.ts","builder",0,"","Write"],
+  ["rolesStory","builder: writes a test","src/data/a.test.ts","builder",0,"","Write"],
+  ["rolesStory","builder: writes its report",".orchestrator/work/x/builder.md","builder",0,"","Write"],
+  ["rolesStory","builder: cannot write the theme","src/theme.css","builder",2,"does not edit","Write"],
+  ["rolesStory","builder: cannot write the config",".orchestrator.json","builder",2,"does not edit","Write"],
+  ["rolesStory","builder: cannot write CLAUDE.md","CLAUDE.md","builder",2,"does not edit","Write"],
+  ["rolesStory","builder: cannot write the agents",".claude/agents/figma.md","builder",2,"does not edit","Write"],
+  ["rolesStory","builder: cannot copy into the system","cp a.tsx src/components/ui/a.tsx","builder",2,"does not edit"],
+  ["rolesStory","builder: may copy from the system","cp src/components/ui/a.tsx src/data/a.tsx","builder",0,""],
+  ["rolesStory","builder: touch is a write","touch src/theme.css","builder",2,"does not edit"],
+  ["rolesStory","builder: sed --in-place is a write","sed --in-place s/a/b/ src/theme.css","builder",2,"does not edit"],
+  ["rolesStory","builder: the PowerShell alias sc is a write","sc src/theme.css x","builder",2,"does not edit"],
+  ["rolesStory","builder: cd does not hide the system","cd src/components/ui && echo x > a.tsx","builder",2,"does not edit"],
+  ["rolesStory","auditor (readOnly: true in roles) cannot write","src/data/a.ts","auditor",2,"read-only","Write"],
+  ["rolesStory","figma (readOnly: true in roles) cannot write","src/data/a.ts","x:figma",2,"read-only","Write"],
+  ["rolesStory","figma (readOnly: true in roles) cannot touch","touch src/x","figma",2,"read-only"],
+  ["rolesStory","session start names the project's procedure","","",0,"load the project's procedure","SessionStart"],
+  ["rolesStory","a role cannot load the project's procedure skill","proj","builder",2,"not the orchestrator","Skill"],
+  ["rolesStory","a role cannot load it with a plugin prefix","x:proj","designer",2,"not the orchestrator","Skill"],
+  ["rolesStory","the main session loads the project's procedure skill","proj","",0,"","Skill"],
+  ["story/x","without procedure, a role may load a skill named proj","proj","builder",0,"","Skill"],
+  ["roles","designer: mkdir outside its paths is blocked","mkdir canvas/x","designer",2,"does not edit"],
+  ["roles","designer: touch outside its paths is blocked","touch scripts/a.mjs","designer",2,"does not edit"],
+  ["roles","designer: ni outside its paths is blocked","ni scripts/a.mjs","designer",2,"does not edit","PowerShell"],
+  ["roles","designer: New-Item outside its paths is blocked","New-Item -Path scripts/a.mjs","designer",2,"does not edit","PowerShell"],
+  ["roles","designer: md outside its paths is blocked","md canvas","designer",2,"does not edit","PowerShell"],
+  ["roles","designer: New-Item inside its paths passes","New-Item -Path src/a.tsx","designer",0,"","PowerShell"],
+  // 0.18.0: the strict read-only git list and dependencies, for every read-only role.
+  ["story/x","reviewer: cannot delete a branch","git branch -D story/y","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: cannot create a branch","git branch foo","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: cannot remove a remote","git remote remove origin","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: cannot create a tag","git tag foo","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: cannot write with diff --output","git diff --output=src/x.txt","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: cannot install","npm install left-pad","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: lists branches","git branch --list","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: lists lock tags","git tag -l 'lock/*'","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: lists worktrees","git worktree list","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: reads with merge-base","git merge-base main HEAD","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: git -C reads another folder","git -C ../wt status","orchestrator:reviewer",0,""],
+  // 0.18.0: the body of a text heredoc is checked for git; cd - and popd lose the folder.
+  ["story/x","a script written and run on one line still counts","cat > x.sh <<EOF\ngit reset --hard\nEOF\nbash x.sh","",2,"reset --hard"],
+  ["story/x","cd - loses the folder","cd - && rm tests/a.test.js","",0,"could name"],
+  ["story/x","popd loses the folder","popd; rm tests/a.test.js","",0,"could name"],
+  ["story/x","after a lost cd, a relative path that is a locked file asks","cd $X && rm tests/a.test.js","",0,"could name"],
 ];
 let fail = 0;
-let caseNo = 0;
+let caseNo = 0, extra = 0;
 // session: a session id; one starting with orch (or fresh-after-clear) was launched in the main checkout.
 for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t${++caseNo}`] of cases) {
   if (command === "MAINDIR") command = `git -C "${dirs.main}" merge story/y`;
@@ -378,6 +469,7 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   if (command === "TPL6") command = `S=${T}/sp; x=.; for f in a; do :; done; select f in $x$x; do cat x > $S/$f/src/a.js; break; done <<< 1`;
   if (command === "CATDATE") command = `cat > ${T}/m.html <<EOF\n<div class=a>built $(date)</div>\nEOF`;
   if (command === "MOVEDCOMMIT") command = `git -C "${dirs.moved}" commit -m x`;
+  command = command.replaceAll("{T}", T.split(path.sep).join("/"));
   // tool "SessionStart" sends that event; tool "Skill" loads the skill named in command.
   const event = tool === "SessionStart" ? { hook_event_name: "SessionStart" }
     : tool === "SessionEnd" ? { hook_event_name: "SessionEnd", reason: "exit" }
@@ -398,6 +490,52 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   if (!ok) fail++;
   console.log(`${ok ? "ok  " : "FAIL"} ${title}  (exit ${r.status}, want ${exit})${ok && !process.env.VERBOSE ? "" : "  " + (r.stderr + r.stdout).slice(0, 160).replace(/\n/g, " ")}`);
 }
+// 0.18.0: what needs files on disk. A role's stop reports files outside its paths, uncommitted or committed by
+// its run; a staged file outside them blocks the commit; verifyOnStop runs the fast checks and the breaker.
+{
+  const d = repo("explora/y", { ...ROLES, verify: { onBuilderStop: ["node -e \"process.exit(3)\""], maxSameFailure: 3 } }, "roles-stop");
+  const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: d, stdio: "ignore" });
+  const put = (f, s = "x") => { mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); writeFileSync(path.join(d, f), s); };
+  let n = 0;
+  const send = (agent, event, id = `r${n++}`) => spawnSync("node", [G], { input: JSON.stringify({ cwd: d, session_id: "stop", ...(agent ? { agent_type: agent, agent_id: id } : {}), ...event }), encoding: "utf8", timeout: 20000, env: { ...process.env, CLAUDE_PROJECT_DIR: d } });
+  const stop = { hook_event_name: "SubagentStop" };
+  const bashIn = (command) => ({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } });
+  const expect = (title, r, exit, msg) => {
+    const out = r.stderr + r.stdout, ok = r.status === exit && (msg ? out.includes(msg) : !out.includes('"ask"'));
+    if (!ok) fail++;
+    extra++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${title}  (exit ${r.status}, want ${exit})${ok ? "" : "  " + out.slice(0, 160).replace(/\n/g, " ")}`);
+  };
+  put("src/a.tsx"); g("add", "src/a.tsx"); g("commit", "-qm", "own"); put("src/a.tsx", "y");
+  expect("stop: a designer's own unstaged edit passes", send("designer", stop), 0);
+  g("add", "src/a.tsx"); g("commit", "-qm", "own 2");
+  put("docs/a.mdx");
+  expect("stop: an untracked file outside the designer's paths is caught", send("designer", stop), 2, "outside designer's paths: docs/a.mdx");
+  expect("stop: it lets go on the retry", send("designer", { ...stop, stop_hook_active: true }), 0);
+  g("add", "docs/a.mdx");
+  expect("commit: a staged file outside the role is caught", send("designer", bashIn("git commit -m x")), 2, "does not commit docs/a.mdx");
+  g("commit", "-qm", "outside");
+  put(".orchestrator/state.md", "ledger"); g("add", ".orchestrator/state.md"); g("commit", "-qm", "ledger"); put(".orchestrator/state.md", "ledger 2");
+  expect("stop: the old tracked ledger does not stop a writer", send("designer", stop), 0);
+  g("commit", "-qm", "ledger 2", "--", ".orchestrator/state.md");
+  expect("run: the first tool call records the start", send("designer", bashIn("git status"), "run-a"), 0);
+  put("docs/b.mdx"); g("add", "docs/b.mdx"); g("commit", "-qm", "by path");
+  expect("run: a file the run committed outside its paths is caught", send("designer", stop, "run-a"), 2, "outside designer's paths: docs/b.mdx");
+  expect("run: it lets go on the retry", send("designer", { ...stop, stop_hook_active: true }, "run-a"), 0);
+  put("docs/c.mdx"); g("add", "docs/c.mdx"); g("commit", "-qm", "orchestrator, between rounds");
+  expect("run: a fresh run starts after the orchestrator's commits", send("designer", bashIn("git status"), "run-b"), 0);
+  expect("run: and stops clean", send("designer", stop, "run-b"), 0);
+  expect("stop: a builder with no verifyOnStop key still runs the checks", send("builder", stop), 2, "failed");
+  expect("stop: design-system (verifyOnStop) runs the checks", send("design-system", stop), 2, "failed");
+  expect("stop: a designer (no verifyOnStop) does not", send("designer", stop), 0);
+  const failOnce = { hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_input: { command: "npm test" }, error: "boom" };
+  for (let i = 0; i < 3; i++) send("design-system", failOnce, "ds-1");
+  expect("breaker: design-system (verifyOnStop) is stopped after 3 same failures", send("design-system", bashIn("npm test"), "ds-1"), 2, "failed 3 times");
+  for (let i = 0; i < 3; i++) send("designer", failOnce, "dz-1");
+  expect("breaker: a designer (no verifyOnStop) is not", send("designer", bashIn("npm test"), "dz-1"), 0);
+  const plainStart = spawnSync("node", [G], { input: JSON.stringify({ cwd: dirs["story/x"], hook_event_name: "SessionStart", session_id: "np" }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dirs["story/x"] } });
+  expect("session start without procedure names none", { ...plainStart, stdout: plainStart.stdout.includes("project's procedure") ? '"ask"' : plainStart.stdout }, 0);
+}
 rmSync(base, { recursive: true, force: true });
-console.log(fail ? `${fail} of ${cases.length} failed` : `all ${cases.length} passed`);
+console.log(fail ? `${fail} of ${cases.length + extra} failed` : `all ${cases.length + extra} passed`);
 process.exit(fail ? 1 : 0);

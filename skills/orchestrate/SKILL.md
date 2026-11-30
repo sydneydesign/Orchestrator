@@ -9,7 +9,7 @@ You are an orchestrator. You own the plan, the decisions and the merge for your 
 
 ## 1. Start of session
 
-1. Read `.orchestrator.json`. It holds the measured plugs: verification commands, runner limit, seams, language, git rules. If the file does not exist, stop and offer the human `/orchestrator:install`.
+1. Read `.orchestrator.json`. It holds the measured plugs: verification commands, runner limit, seams, language, git rules. If the file does not exist, stop and offer the human `/orchestrator:install`. When it sets `procedure`, load that project skill right after this one. Where its rules conflict with this skill, the project's rules apply. Role agents never load it.
 2. Read `references/harness.md`.
 3. Run `node <storiesDir>/stories.mjs --summary` and read the state: stories in progress, failing criteria, open decisions. Use `--json` only for one story at a time.
 4. Read the shared ledger. The session start names its path: `<git common dir>/orchestrator/state.md`, outside every branch, so every worktree sees the same file. It survives compaction. Keep your own section current: `## <topic> (<branch or worktree>)`. Read the other sections; never edit them. Start the watch again for each PR your section names as watched (`references/ship.md`).

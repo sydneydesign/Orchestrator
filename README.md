@@ -174,6 +174,12 @@ A bug is never a new story: it is a failing marker on the criterion it breaks. A
 | `copy` | The copy master document and voice rules. Enables the `copywriter` role. |
 | `design` | The design source. Enables the `designer` role. |
 | `roles` | Project roles and whether each one may write |
+| `roles.<name>.readOnly` | `true` makes a role read-only; `false` makes a writer of a role that is read-only by default (`reviewer`, `researcher`, `designer`). `<name>` matches the agent type with or without a plugin prefix. |
+| `roles.<name>.mayEditOnly` | Optional. The only paths the role may write, commit or leave changed at its stop. Each entry is a folder (`src/`), a file, or `*suffix` (`*.test.ts`). Its report under `.orchestrator/work/` stays writable. |
+| `roles.<name>.mayNotEdit` | Optional. Paths the role never writes, in the same forms. |
+| `roles.<name>.branches` | Optional. Branch prefixes the role may write and commit on, for example `["explora/"]`. |
+| `roles.<name>.verifyOnStop` | Optional. `true` runs `verify.onBuilderStop` and the same-failure breaker for the role, as for the builder. |
+| `procedure` | Optional. The path of a project skill file. The session start tells each session to load it right after `orchestrate`; its rules win where they conflict. Role agents cannot load it. |
 | `worktree` | Optional. What a new worktree needs before an agent starts in it: `setup` commands (an install, a code generator), ignored files to `copy` (`.env`), and `teardown` commands for its removal. The install registers `.orchestrator/worktree.mjs` as Claude Code's worktree hooks only when this key exists. |
 | `tidy.caches` | Optional. Ignored folders that rebuild themselves and grow (a screenshot cache, for example). The close clears them. |
 | `git` | Protected branches, whether pushes need confirmation, broad `git add`, the code owner |
@@ -196,7 +202,8 @@ A project's `CLAUDE.md` can adjust the process. For example, a prototype with de
 - `reset --hard`, `clean -f`, and `checkout .` / `restore .`;
 - any write, move or delete on locked tests, the locked-tests list or the generated map;
 - pushes, merges and the orchestrator's procedure from role agents;
-- writes outside `.orchestrator/work/` from read-only roles, and story edits from builders;
+- writes outside `.orchestrator/work/` from read-only roles, git commands that change anything and dependency installs from them, and story edits from builders;
+- a role's writes and commits outside its `roles.<name>` paths or branches, and its stop while it leaves files outside them;
 - a commit on a detached HEAD from a role agent;
 - a command that has already failed the same way `verify.maxSameFailure` times.
 

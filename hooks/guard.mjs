@@ -66,6 +66,13 @@ const isRole = (r) => new RegExp(`(^|:)${r}$`).test(agentType);
 const configReadOnly = config.roles?.[agentType.replace(/^.*:/, "")]?.readOnly;
 const readOnlyRole = typeof configReadOnly === "boolean" ? configReadOnly
   : ["reviewer", "researcher", "designer"].some(isRole);
+// .orchestrator.json → roles.<name>: the paths and branches a role is held to (mayEditOnly, mayNotEdit, branches),
+// and whether its stop runs the fast checks (verifyOnStop). The main session has none. (0.18.0, from a project's fork.)
+const roleName = agentType.replace(/^.*:/, "");
+const roleEntry = inSubagent ? config.roles?.[roleName] : undefined;
+const roleRules = roleEntry && ["mayEditOnly", "mayNotEdit", "branches"].some((k) => roleEntry[k]) ? roleEntry : null;
+// The roles held to the verification commands, the failure breaker and the lock checks when they stop.
+const gatedRole = isRole("builder") || roleEntry?.verifyOnStop === true;
 
 // Paths are compared repo-relative, so a worktree copy of a locked file matches too.
 const key = (p) => { const k = p.split(path.sep).join("/").replace(/^\.\//, ""); return FOLD ? k.toLowerCase() : k; };
@@ -83,9 +90,49 @@ const lockedReal = new Set();
 const holdsLocked = (rel) => rel === "" || [...locked].some((l) => l.startsWith(rel + "/"));
 // The guard's failure count: no agent edits it, moves it or deletes the folder that holds it.
 const BREAKER_REL = key(`${STATE}/work/breaker.json`);
-const touchesBreaker = (rel, removes) => inSubagent && (rel === BREAKER_REL || (removes && (rel === "" || BREAKER_REL.startsWith(rel + "/"))));
+// The record of where each run of a role with paths started, too.
+const RUNS_REL = key(`${STATE}/work/runs.json`);
+const touchesBreaker = (rel, removes) => inSubagent && [BREAKER_REL, RUNS_REL].some((g) => rel === g || (removes && (rel === "" || g.startsWith(rel + "/"))));
 const storiesRel = config.storiesDir ? key(path.join(config.storiesDir, "stories")) + "/" : null;
 const mapRel = config.storiesDir ? key(path.join(config.storiesDir, "map.md")) : null;
+
+// A role's paths: a folder (ends in /), a file, or *suffix (any path that ends so, e.g. *.test.ts).
+const pathMatches = (rel, entry) => {
+  const e = key(entry);
+  return e.startsWith("*") ? rel.endsWith(e.slice(1)) : e.endsWith("/") ? rel.startsWith(e) || `${rel}/` === e : rel === e;
+};
+const onAllowedBranch = (branch) => !roleRules?.branches || Boolean(branch && roleRules.branches.some((b) => branch.startsWith(b)));
+// A role's own report always stays writable. Paths outside the repository are not this rule's business.
+const outsideRole = (rel) => {
+  if (!roleRules || rel.startsWith("..") || rel.startsWith(key(`${STATE}/work/`))) return false;
+  if (roleRules.mayEditOnly && !roleRules.mayEditOnly.some((e) => pathMatches(rel, e))) return true;
+  return Boolean(roleRules.mayNotEdit?.some((e) => pathMatches(rel, e)));
+};
+// `base` is the checkout that holds the file: a worktree has its own branch, whatever folder the session started in.
+function checkOwnership(rel, base = root) {
+  if (!roleRules || rel.startsWith("..") || rel.startsWith(key(`${STATE}/work/`))) return;
+  if (outsideRole(rel)) block(`${agentType} does not edit ${rel}. See .orchestrator.json → roles.${roleName}. Report what you need changed in your report.`);
+  if (!onAllowedBranch(currentBranch(base))) block(`${agentType} works only on ${roleRules.branches.join(", ")}. Ask the orchestrator to place you on the right branch.`);
+}
+// What a shell writer changes: the last argument of a copy, nothing for a sed that only prints.
+function writeTargets(tokens) {
+  // An empty word is never a file: BSD `sed -i '' 's/a/b/' f` passes an empty backup suffix.
+  const args = tokens.slice(1).filter((t) => t !== "" && !t.startsWith("-") && !/^(\/dev\/null|\$null|nul)$/i.test(t));
+  if (/^sed$/i.test(tokens[0])) return tokens.some((t) => /^(-[A-Za-z]*i|--in-place)/.test(t)) ? args.slice(1) : [];
+  if (/^(cp|copy|copy-item)$/i.test(tokens[0])) {
+    const flag = tokens.findIndex((t) => /^-dest/i.test(t));
+    return flag >= 0 ? tokens.slice(flag + 1, flag + 2) : args.slice(-1);
+  }
+  return args;
+}
+const checkShellWrites = (targets) => targets.forEach((t) => {
+  const p = t.replace(/^[<>]+/, "");
+  // A variable the guard could not resolve: checkPaths → unresolvedPath has judged it.
+  if (!p || /^(\/dev\/null|\$null|nul)$/i.test(p) || /^&?\d*$/.test(p) || p.includes("$")) return;
+  const abs = path.resolve(here, p);
+  const base = toplevel(existsSync(path.dirname(abs)) ? path.dirname(abs) : here) ?? root;
+  checkOwnership(relTo(realish(base), realish(abs)), base);
+});
 
 // True only when git answers that HEAD is detached: no repository or a git error is not a detached HEAD.
 function detached(dir) {
@@ -154,6 +201,28 @@ function currentBranch(dir) {
   catch { return null; }
 }
 
+// Where each run of a role with paths started: HEAD of its checkout the first time the guard sees its agent_id, and
+// again after each clean stop (a resumed agent starts a new round there). Stop counts only the commits made after it.
+const runsPath = path.join(root, STATE, "work", "runs.json");
+const runKey = roleRules && input.agent_id ? `${input.agent_id}@${key(root)}` : null;
+function readRuns() { try { return JSON.parse(stripBom(readFileSync(runsPath, "utf8"))); } catch { return {}; } }
+function recordRunStart(force = false) {
+  if (!runKey) return;
+  const runs = readRuns();
+  if (runs[runKey] && !force) return;
+  let head;
+  try { head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return; }
+  runs[runKey] = head;
+  try {
+    mkdirSync(path.dirname(runsPath), { recursive: true });
+    const tmp = `${runsPath}.${process.pid}`;
+    writeFileSync(tmp, JSON.stringify(runs));
+    renameSync(tmp, runsPath);
+  } catch { /* without a record, Stop checks only the uncommitted files */ }
+}
+if (input.hook_event_name === "PreToolUse") recordRunStart();
+const runStart = runKey ? readRuns()[runKey] ?? null : null;
+
 // ---------- SessionStart: load the procedure
 
 if (input.hook_event_name === "SessionStart") {
@@ -197,8 +266,12 @@ if (input.hook_event_name === "SessionStart") {
     : main ? ` This session opened in the main checkout (${main}). It stays on ${protectedBranches[0]}: run each block in a worktree under ${path.join(main, ".claude", "worktrees")}.` : "";
   const others = Object.values(main ? liveClaims(main) : {}).filter((c) => c.session !== session);
   const busy = others.length ? ` Other sessions work now in: ${others.map((c) => `${c.folder} (${c.branch ?? "detached"}, active ${ago(c.at)})`).join("; ")}. Leave those folders and branches to them.` : "";
+  // .orchestrator.json → procedure: the project's own skill, loaded on top of the plugin's.
+  const procedure = typeof config.procedure === "string" && config.procedure.trim()
+    ? ` Right after orchestrate, load the project's procedure at ${path.join(root, config.procedure)} and follow it too: where its rules conflict with the plugin's, the project's rules win.` : "";
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart",
     additionalContext: "This project uses orchestrator. You are an orchestrator: load the orchestrator:orchestrate skill before any work and follow it. Delegate through the Agent tool (references/harness.md). Other sessions may orchestrate this repository at the same time, each on its own topic."
+      + procedure
       + (ledger ? ` The shared ledger is ${ledger}: read it, and keep your own section current.` : "")
       + where + busy + off + legacy + unset + (debt ? ` ${debt}` : "") } }));
   process.exit(0);
@@ -213,7 +286,10 @@ if (input.hook_event_name === "SessionEnd") {
 
 // ---------- PreToolUse: a role never takes the orchestrator's procedure
 
-if (input.hook_event_name === "PreToolUse" && input.tool_name === "Skill" && /(^|:)orchestrate$/.test(String(input.tool_input?.skill ?? ""))) {
+// The project's procedure (.orchestrator.json → procedure) is the orchestrator's too: its skill is named by its folder.
+const procedureSkill = typeof config.procedure === "string" && config.procedure.trim() ? path.basename(path.dirname(path.resolve(root, config.procedure))) : null;
+const takesProcedure = (s) => /(^|:)orchestrate$/.test(s) || (procedureSkill !== null && s.replace(/^.*:/, "").toLowerCase() === procedureSkill.toLowerCase());
+if (input.hook_event_name === "PreToolUse" && input.tool_name === "Skill" && takesProcedure(String(input.tool_input?.skill ?? ""))) {
   if (inSubagent) block(`you are ${agentType}, not the orchestrator. Follow your brief; report NEEDS_CONTEXT when it does not cover something.`);
 }
 
@@ -251,6 +327,7 @@ if (input.hook_event_name === "PreToolUse" && ["Edit", "Write", "MultiEdit", "No
   for (const abs of new Set([viaSession, realish(written)])) {
     const base = toplevel(path.dirname(abs)) ?? toplevel(path.dirname(realish(abs))) ?? root;
     checkFileWrite(relTo(realish(base), abs), abs);
+    checkOwnership(relTo(realish(base), abs), realish(base));
   }
   // Reports and briefs under the work folder are notes, not the worktree's code: they claim nothing.
   if (!key(written).includes(`/${STATE}/work/`)) claimHere(path.dirname(realish(written)), "Editing a file");
@@ -371,17 +448,19 @@ function interpreterHeredocs(line) {
   return bodies.join("\n");
 }
 // Heredocs that only write text: `cat > f <<E` or `tee f <<E`, with no pipe after it. Their body is data
-// (HTML with >, a script saved to run later), never commands.
-//
+// (HTML with >, a script saved to run later), so it is checked for git only, never as writes: a script written
+// and run on one line still runs its git.
 function splitDataHeredocs(line) {
+  const bodies = [];
   const rest = line.replace(/^([^\n]*?)(?<!<)<<(?!<)-?[ \t]*(['"]?)(\w+)\2([^\n]*)\n([\s\S]*?)\n[ \t]*\3[ \t]*$/gm, (all, head, q, tag, after, body) => {
     // A << inside quotes or a comment is no heredoc: then the lines after it are commands.
     if (/['"#`]/.test(head)) return all;
     const seg = head.split(/&&|\|\||;|\||\(/).at(-1).trim();
     if (!/^(cat|tee)$/.test(seg.split(/\s+/)[0] ?? "") || /\|/.test(after)) return all;
+    bodies.push(body);
     return `${head}<<${q}${tag}${q}${after}`;
   });
-  return { rest };
+  return { rest, bodies: bodies.join("\n") };
 }
 const isGit = (t) => /(^|[\\/])git(\.exe)?$/i.test(t);
 // The index of the subcommand in git's arguments, after its global options (-C dir, -c key=value).
@@ -501,6 +580,7 @@ function checkGit(args) {
     if (broadAddBlocked && (has(/^--all$/) || has(/^-[a-z]*a/i))) block("`git commit -a` stages everything. Stage the story's files by name.");
     const b = currentBranch(dirArg);
     if (b && protectedBranches.includes(b)) block(`commits on ${b} are blocked. Create the story branch first.`);
+    if (!onAllowedBranch(b)) block(`${agentType} commits only on ${roleRules.branches.join(", ")}.`);
     // A role must not commit a change to a locked file: the Stop check compares against HEAD.
     if (inSubagent) {
       let staged = [];
@@ -508,6 +588,8 @@ function checkGit(args) {
       catch { /* not a repository: nothing staged */ }
       const hit = staged.find((f) => locked.has(f) || lockedReal.has(f) || f === LOCK_REL);
       if (hit) block(`${hit} is locked. Unstage it; only the orchestrator commits changes to locked files.`);
+      const foreign = staged.find(outsideRole);
+      if (foreign) block(`${agentType} does not commit ${foreign}. Unstage it, and report what you need changed.`);
     }
   }
   if (["merge", "rebase", "cherry-pick", "pull", "am", "revert"].includes(sub)) {
@@ -598,6 +680,26 @@ function checkGit(args) {
 const NULL_DEVICE = /^(\/dev\/null|\$null|nul)$/i;
 const WRITERS = /^(rm|del|erase|rmdir|mv|move|cp|copy|tee|sed|truncate|remove-item|move-item|copy-item|set-content|add-content|out-file|clear-content|new-item)$/i;
 const REMOVERS = /^(rm|del|erase|rmdir|rd|mv|move|remove-item|move-item|ri|mi)$/i;
+// What a role held to its paths cannot run outside them: the writers above, and what creates or renames.
+const ROLE_WRITERS = /^(rm|del|erase|rmdir|mv|move|cp|copy|tee|sed|truncate|touch|mkdir|md|sc|ac|ni|ri|mi|ren|rename-item|remove-item|move-item|copy-item|set-content|add-content|out-file|clear-content|new-item)$/i;
+// What a read-only role may run in git. The subcommand comes after the global options.
+function gitOnlyReads(args) {
+  const i = gitSubIndex(args);
+  const sub = (args[i] ?? "").toLowerCase();
+  const rest = args.slice(i + 1);
+  if (rest.some((a) => /^--output(=|$)/.test(a))) return false;
+  const positional = rest.filter((a) => !a.startsWith("-"));
+  if (/^(status|diff|log|show|blame|grep|ls-files|ls-tree|rev-parse|rev-list|merge-base|cat-file|for-each-ref|show-ref|check-ignore|describe|shortlog)$/.test(sub)) return true;
+  if (sub === "branch") {
+    if (rest.some((a) => /^(-d|-D|-m|-M|-c|-C|-f|--delete|--move|--copy|--force|-u|--set-upstream-to)/.test(a))) return false;
+    return !positional.length || rest.some((a) => /^(-l|--list|--contains|--no-contains|--merged|--no-merged|--points-at)/.test(a));
+  }
+  if (sub === "remote") return !positional.length || /^(show|get-url)$/.test(positional[0]);
+  if (sub === "tag") return !positional.length || rest.some((a) => /^(-l|--list|--contains|--no-contains|--points-at|--merged|--no-merged)/.test(a));
+  if (sub === "worktree") return positional[0] === "list";
+  if (sub === "config") return rest.some((a) => /^(--get|--list|-l)/.test(a));
+  return false;
+}
 
 // True after a cd the guard could not follow: relative paths are then in no known folder.
 let lostDir = false;
@@ -678,9 +780,12 @@ function unresolvedPathOnce(p, dir, base, removes, resolve) {
   if (!climbs && (relDir === ".." || relDir?.startsWith("../"))) return;
   const relPrefix = prefix ? relTo(base, resolve(path.resolve(dir, prefix))) + (/[\\/]$/.test(prefix) ? "/" : "") : null;
   if (isRole("builder") && storiesRel && relPrefix?.startsWith(storiesRel) && !climbs) block("the builder does not edit story files. Report the criterion status; the orchestrator updates the markers.");
-  const guarded = [...locked, ...lockedReal, mapRel, ...(inSubagent ? [LOCK_REL, BREAKER_REL] : [])].filter(Boolean);
+  // A role held to its paths: a fixed folder outside them is outside them whatever the variable holds.
+  if (relDir && !relDir.startsWith("..") && !climbs && outsideRole(`${relDir}/x`)) block(`${agentType} does not edit ${relDir}/. See .orchestrator.json → roles.${roleName}. Report what you need changed in your report.`);
+  if (relDir !== null && !relDir.startsWith("..") && roleRules && !onAllowedBranch(currentBranch(base))) block(`${agentType} works only on ${roleRules.branches.join(", ")}. Ask the orchestrator to place you on the right branch.`);
+  const guarded = [...locked, ...lockedReal, mapRel, ...(inSubagent ? [LOCK_REL, BREAKER_REL, RUNS_REL] : [])].filter(Boolean);
   let hit;
-  if (climbs) hit = guarded.length || (isRole("builder") && storiesRel) ? "any file" : null;
+  if (climbs) hit = guarded.length || (isRole("builder") && storiesRel) || roleRules ? "any file" : null;
   else {
     const esc = (t) => t.replace(/[.*+?^{}()|[\]\\]/g, "\\$&");
     const rest = esc(key(tail).replace(/\$(\{[^}]*\}|\(.*?\)|[a-z_]\w*|\d|\S)?/gi, "\x02"))
@@ -688,6 +793,8 @@ function unresolvedPathOnce(p, dir, base, removes, resolve) {
     const lead = relPrefix === null ? "(?:.*/)?" : relPrefix.startsWith("..") ? "" : esc(relPrefix);
     const re = new RegExp(`^${lead}${rest}${removes ? "(/.*)?" : ""}$`, FOLD ? "i" : "");
     hit = guarded.find((g) => re.test(g)) ?? (isRole("builder") && storiesRel && (relPrefix === null || storiesRel.startsWith(relPrefix)) ? storiesRel : null);
+    // A role with mayEditOnly and no fixed folder: the variable could hold any path outside its own.
+    if (!hit && relDir === null && roleRules?.mayEditOnly) { confirm(`\`${p}\` holds a shell variable the guard cannot resolve, and it could name a path outside ${agentType}'s own. Confirm it does not, or write the full path.`); return; }
   }
   if (hit) confirm(`\`${p}\` holds a shell variable the guard cannot resolve, and it could name ${hit}, which no agent changes. Confirm it does not, or write the full path.`);
 }
@@ -718,7 +825,7 @@ function writeBreaker(mine) {
   writeFileSync(tmp, JSON.stringify({ failures: { [runId]: mine } }, null, 2));
   renameSync(tmp, breakerPath);
 }
-const breakerOn = () => isRole("builder") && ["Bash", "PowerShell"].includes(input.tool_name) && maxSameFailure > 0 && runId;
+const breakerOn = () => gatedRole && ["Bash", "PowerShell"].includes(input.tool_name) && maxSameFailure > 0 && runId;
 
 // Durations, counts and line numbers change from one attempt to the next; the failure itself does not.
 if (input.hook_event_name === "PostToolUseFailure") {
@@ -742,7 +849,7 @@ if (input.hook_event_name === "PostToolUse") {
 }
 
 if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(input.tool_name)) {
-  if (isRole("builder") && maxSameFailure > 0 && runId) {
+  if (gatedRole && maxSameFailure > 0 && runId) {
     const cmd = commandKey(input.tool_input?.command);
     const failed = readBreaker().failures?.[runId]?.[cmd];
     if (failed?.times >= maxSameFailure) block(`\`${cmd.slice(0, 200)}\` failed ${failed.times} times in a row with the same output. Do not run it again: stop and report BLOCKED with that output and what you tried.`);
@@ -753,8 +860,9 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
     confirm("this releases a worktree another session may still work in. Confirm the human says that session is finished.");
   }
   const data = splitDataHeredocs(String(input.tool_input?.command ?? ""));
-  // The body of a text heredoc is not checked at all: the Write tool writes the same file unread.
-  const cmds = commands(data.rest.replace(/\d*>&\d/g, " "));
+  // The body of a text heredoc is checked for its git lines only: the Write tool writes the same file unread.
+  const cmds = [...commands(data.rest.replace(/\d*>&\d/g, " ")),
+    ...commands(data.bodies).filter((c) => isGit(c[0]) || isGit(c[1] ?? "")).map((c) => Object.assign(c, { data: true }))];
   // Shell variables: `S=/tmp/x; ... > $S/log` writes to /tmp/x/log, not to a repo file named $S/log.
   // A command sees the assignments made before it on this line (`S=...` alone, or `export S=...`), then
   // the environment; ~ is the home folder and $PWD the folder the command runs in. What stays unresolved
@@ -812,7 +920,7 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
     if (!dirs.has(g)) dirs.set(g, { ...(dirs.get(raw.parent ?? 0) ?? dirs.get(0)) });
     const dirState = dirs.get(g);
     ({ here, lost: lostDir } = dirState);
-    learn(raw);
+    if (!raw.data) learn(raw);
     // Strip wrappers, shell keywords and VAR=value prefixes: `HUSKY=0 git commit` is still a git commit,
     // and so is the body of a loop (`do rm $f`).
     // HUSKY=0 exported for the commands after it (export, declare, typeset, set). Read from the command's
@@ -862,7 +970,7 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
       continue;
     }
     if (isGit(tokens[0])) {
-      if (readOnlyRole && !/^(status|diff|log|show|blame|grep|ls-files|rev-parse|branch|remote)$/i.test(gitSubcommand(tokens))) block(`${agentType} is read-only. It may only run git commands that read.`);
+      if (readOnlyRole && !gitOnlyReads(tokens.slice(1))) block(`${agentType} is read-only. It may only run git commands that read.`);
       checkGit(args);
       continue;
     }
@@ -873,8 +981,18 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
     if (WRITERS.test(tokens[0])) checkPaths(args, here);
     if (REMOVERS.test(tokens[0])) checkPaths(/^(mv|move|move-item|mi)$/i.test(tokens[0]) ? args.slice(0, -1) : args, here, true);
     if (redirTargets.length) checkPaths(redirTargets, here);
+    if (roleRules) {
+      // After a cd the guard could not follow, a relative path is in no known folder: unresolvedPath judges it.
+      const placed = (t) => lostDir && t && !t.includes("$") && !path.isAbsolute(t) && !/^(\/dev\/null|\$null|nul)$/i.test(t) && !/^&?\d*$/.test(t) ? `$CWD/${t}` : t;
+      const targets = [...(ROLE_WRITERS.test(tokens[0]) ? writeTargets([tokens[0], ...args]) : []), ...redirTargets].map(placed);
+      if (ROLE_WRITERS.test(tokens[0]) && !WRITERS.test(tokens[0])) checkPaths(targets, here);
+      checkShellWrites(targets);
+    }
     if (readOnlyRole) {
-      const targets = [...(WRITERS.test(tokens[0]) ? args.filter((t) => !t.startsWith("-")) : []), ...redirTargets]
+      if (/^(npm|pnpm|yarn)$/i.test(tokens[0]) && /^(i|install|ci|add|remove|uninstall|rm|update|up|link|publish)$/i.test(tokens[1] ?? "")) block(`${agentType} is read-only. It does not change dependencies.`);
+      // A role set in .orchestrator.json → roles is held to the wider list (touch, mkdir, New-Item).
+      const writes = roleEntry ? ROLE_WRITERS : WRITERS;
+      const targets = [...(writes.test(tokens[0]) ? args.filter((t) => !t.startsWith("-")) : []), ...redirTargets]
         .filter((t) => !/^&?\d*$/.test(t) && !NULL_DEVICE.test(t));
       // A variable left unresolved could hold ../ and climb out of the temp folder; after a lost cd, so could a relative path.
       // A loop exemption was tried in 0.13.1 and dropped: each review found another way to set the variable
@@ -888,21 +1006,38 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
   process.exit(0);
 }
 
-// ---------- Stop and SubagentStop: the builder does not stop on red
+// ---------- Stop and SubagentStop: the builder, and each role with verifyOnStop, does not stop on red
 // SubagentStop fires for a Claude Code subagent. In the orchestrator's own session there is no role,
 // so Stop exits at once.
 
 if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop") {
+  // A clean stop ends the round: a resumed agent's next round starts from the HEAD it left.
+  const finish = () => { recordRunStart(true); process.exit(0); };
   // A detached HEAD holds commits no branch carries: the merge of the branch would bring none of them.
   if (inSubagent && !readOnlyRole && !input.stop_hook_active && detached(root)) block("HEAD is detached: your commits are on no branch. Do not move HEAD yourself. Report BLOCKED with the output of `git log --oneline -3`.");
-  if (!isRole("builder")) process.exit(0);
-  // Content, not command shape: whatever tool changed a locked file, the story files or the lock
-  // list, the difference from HEAD shows it. This check ignores stop_hook_active: the builder
-  // restores the files (git restore <file>) or stops for good only by reporting BLOCKED.
+  if (!gatedRole && !roleRules) process.exit(0);
   const spec = (list) => list.map((p) => (FOLD ? `:(icase)${p}` : p));
   const lockSet = spec([...lockedPaths, ...lockedReal, `${STATE}/locked-tests.txt`]);
   const run = (a) => { try { return execFileSync("git", a, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
   const names = (a) => run(a).split(/\r?\n/).filter(Boolean);
+  // A role held to its paths: by content, whatever tool wrote the file. Uncommitted files, and the commits this run
+  // made since it started (a commit by path or through a script passes the commit check). Only the run's own commits
+  // count, never the orchestrator's between rounds.
+  if (roleRules && !input.stop_hook_active) {
+    // Untrimmed: a porcelain line opens with a space when only the worktree changed.
+    let status = "";
+    try { status = execFileSync("git", ["-c", "core.quotepath=off", "status", "--porcelain", "--untracked-files=all"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString(); } catch { /* not a repository */ }
+    const dirty = status.split(/\r?\n/).filter(Boolean).map((l) => key(l.slice(3).split(" -> ").pop().replace(/^"|"$/g, "")));
+    // The ledger from before 0.16.0 may still sit in the checkout: its changes are the orchestrator's.
+    const ledger = key(`${STATE}/state.md`);
+    const committed = runStart ? names(["-c", "core.quotepath=off", "log", "--no-merges", "--format=", "--name-only", `${runStart}..HEAD`]).map(key) : [];
+    const foreign = [...new Set([...dirty, ...committed])].filter((f) => f !== ledger).filter(outsideRole);
+    if (foreign.length) block(`these files are outside ${agentType}'s paths: ${foreign.join(", ")}. Restore them with \`git restore <file>\`, or delete them if they are new. If you already committed them, report BLOCKED and name them with their commits. Report what you needed them for.`);
+  }
+  if (!gatedRole) finish();
+  // Content, not command shape: whatever tool changed a locked file, the story files or the lock
+  // list, the difference from HEAD shows it. This check ignores stop_hook_active: the builder
+  // restores the files (git restore <file>) or stops for good only by reporting BLOCKED.
   const changed = names(["diff", "--name-only", "HEAD", "--", ...lockSet, ...spec(storiesRel ? [storiesRel, mapRel] : [])]);
   if (changed.length) block(`these locked or orchestrator-owned files differ from HEAD: ${changed.join(", ")}. Restore them with \`git restore <file>\`, then report what you needed to change them for.`);
   // A commit made through an interpreter leaves the tree equal to HEAD. The orchestrator commits each
@@ -910,7 +1045,7 @@ if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop"
   const base = run(["log", "-1", "--format=%H", "--", `${STATE}/locked-tests.txt`]);
   const committed = base ? names(["diff", "--name-only", base, "HEAD", "--", ...lockSet]) : [];
   if (committed.length && !input.stop_hook_active) block(`locked files were committed after the lock (${base.slice(0, 7)}): ${committed.join(", ")}. Do not undo it yourself. Report BLOCKED and name these files and the commit.`);
-  if (input.stop_hook_active) process.exit(0); // One retry for the verification commands; then the builder reports honestly.
+  if (input.stop_hook_active) finish(); // One retry for the verification commands; then the builder reports honestly.
   const deadline = Date.now() + 1000 * 1000; // Stay inside the hook timeout in hooks.json.
   for (const c of config.verify?.onBuilderStop ?? []) {
     const left = deadline - Date.now();
@@ -921,7 +1056,7 @@ if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop"
       block(`\`${c}\` failed. Fix it, or report it as ❌ with this output:\n${out}`);
     }
   }
-  process.exit(0);
+  finish();
 }
 
 process.exit(0);

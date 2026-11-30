@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.18.0 — 2026-11-30
+
+Per-role paths and branches, and a project procedure on top of the plugin's. a project ran its own fork of the guard to hold each role to its part of the code (the designer to its screens on `explora/` branches, the design system to its tokens and components, the builder away from both). The fork's rules move into the plugin, so a project can drop the fork. Projects that do not set the new keys keep their rules, except for the shell fixes listed last.
+
+- `.orchestrator.json` → `roles.<name>`: `mayEditOnly` (the only paths a role writes), `mayNotEdit` (paths it never writes) and `branches` (branch prefixes it writes and commits on). Each path is a folder (`src/`), a file, or `*suffix`. The guard applies them to Edit, Write, MultiEdit and NotebookEdit, to shell writes (redirections, `cp`, `sed -i`, `touch`, `mkdir`, `New-Item` and the like), to paths with a variable, and to staged files at each commit. `<name>` matches the agent type with or without a plugin prefix.
+- At the stop of a role with paths, the guard lists files outside them: uncommitted ones, and those the run committed since it started. `.orchestrator/work/runs.json` records each run's start; no agent writes it.
+- `roles.<name>.readOnly` works both ways: `false` makes a writer of a role that is read-only by default (`designer`).
+- `roles.<name>.verifyOnStop: true` runs `verify.onBuilderStop`, the lock checks and the same-failure breaker for that role, as for the builder.
+- `procedure`: the path of a project skill. The session start tells each session to load it right after `orchestrate`, and that its rules win where they conflict. Role agents cannot load it, as they cannot load `orchestrate`.
+- Shell fixes for every project: the git lines in the body of a `cat > f <<EOF` heredoc are checked, so a script written and run on one line still runs its git checks. A read-only role runs only git commands that read: `git branch -D`, `git tag x`, `git remote remove` and `git diff --output` are blocked. A read-only role cannot run `npm install` and the like.
+- `hooks/check-guard.mjs` has 411 cases: the fork's role cases, adapted, and cases for each new rule.
+
 ## 0.17.0 — 2026-11-30
 
 A block of work opens in Orca as a child of the main checkout, with its own session. The human wants each block as a child tab under the project, not a loose folder. Orca does not show worktrees under `.claude/worktrees/`, where 0.13.0 put them.

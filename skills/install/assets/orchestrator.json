@@ -17,7 +17,8 @@
   "design": "{{DESIGN_SOURCE: design file link, design-system docs}}",
   "worktree": { "setup": ["{{OPTIONAL: commands a fresh worktree needs before its first check passes, e.g. npm ci; remove the key if none}}"], "copy": ["{{ignored files it needs, e.g. .env}}"], "teardown": ["{{what removing it must undo}}"] },
   "tidy": { "caches": ["{{OPTIONAL: ignored folders that rebuild themselves and grow, e.g. a screenshot cache; remove the key if none}}"] },
-  "roles": { "{{OPTIONAL: each project role, e.g. auditor}}": { "readOnly": "{{true if it only judges or reads}}" } },
+  "roles": { "{{OPTIONAL: each project role, e.g. auditor}}": { "readOnly": "{{true if it only judges or reads; false makes a writer of reviewer, researcher or designer}}", "mayEditOnly": ["{{OPTIONAL: the only paths it may write, e.g. src/; remove if unlimited}}"], "mayNotEdit": ["{{OPTIONAL: paths it never writes, e.g. *.test.ts}}"], "branches": ["{{OPTIONAL: branch prefixes it may commit on, e.g. explora/}}"], "verifyOnStop": "{{OPTIONAL: true to run verify.onBuilderStop when it stops}}" } },
+  "procedure": "{{OPTIONAL: path of a project skill loaded right after orchestrate, e.g. .claude/skills/<name>/SKILL.md; remove if none}}",
   "git": {
     "protectedBranches": ["main", "master"],
     "allowPush": true,

@@ -119,22 +119,19 @@ function writeTargets(tokens) {
   // An empty word is never a file: BSD `sed -i '' 's/a/b/' f` passes an empty backup suffix.
   const args = tokens.slice(1).filter((t) => t !== "" && !t.startsWith("-") && !/^(\/dev\/null|\$null|nul)$/i.test(t));
   if (/^sed$/i.test(tokens[0])) return tokens.some((t) => /^(-[A-Za-z]*i|--in-place)/.test(t)) ? args.slice(1) : [];
-  // PowerShell cmdlets: the target is -Path, -LiteralPath or -FilePath (or the first positional), never an option's
-  // value (-Value, -ItemType). A copy writes -Destination (or the second positional); a move changes both.
+  // PowerShell cmdlets, fail closed: every word is a target, except the value after a parameter that abbreviates
+  // -Value, -ItemType, -Encoding or -Type (two letters at least). -Path:x counts as the path x.
   if (/^(new-item|ni|set-content|sc|add-content|ac|out-file|clear-content|remove-item|ri|move-item|mi|copy-item|rename-item|ren|md)$/i.test(tokens[0])) {
-    const named = {}, positional = [];
+    const notPath = (n) => n.length >= 2 && ["value", "itemtype", "encoding", "type"].some((p) => p.startsWith(n));
+    const out = [];
     for (let i = 1; i < tokens.length; i++) {
       const t = tokens[i], m = /^-([A-Za-z]+)(?::(.*))?$/.exec(t);
-      if (!m) { if (t !== "") positional.push(t); continue; }
+      if (!m) { if (t !== "") out.push(t); continue; }
       const name = m[1].toLowerCase();
-      if (m[2] !== undefined) named[name] = m[2];
-      else if (!/^(force|recurse|nonewline|passthru|whatif|confirm|append|noclobber|container)$/.test(name)) named[name] = tokens[++i];
+      if (m[2] !== undefined) { if (!notPath(name) && m[2] !== "") out.push(m[2]); }
+      else if (notPath(name)) i++;
     }
-    const pick = (...ns) => ns.map((n) => named[n]).find((v) => v !== undefined);
-    const src = pick("path", "literalpath", "lp", "filepath") ?? positional[0];
-    const dest = pick("destination", "dest") ?? positional[1];
-    const list = /^(copy-item|cp|copy)$/i.test(tokens[0]) ? [dest] : /^(move-item|mi)$/i.test(tokens[0]) ? [src, dest] : [src];
-    return list.filter((t) => t && !/^(\/dev\/null|\$null|nul)$/i.test(t));
+    return out.filter((t) => !/^(\/dev\/null|\$null|nul)$/i.test(t));
   }
   if (/^(cp|copy)$/i.test(tokens[0])) {
     const flag = tokens.findIndex((t) => /^-dest/i.test(t));
@@ -588,7 +585,7 @@ function checkGit(args) {
   }
   // roles.<name>.branches: every command that makes commits on the current branch. A rebase under way was started on
   // an allowed branch, and --abort or --quit undoes.
-  if (["commit", "merge", "rebase", "cherry-pick", "pull", "am", "revert"].includes(sub) && !has(/^--(abort|quit)$/) && !midRebase(dirArg) && !onAllowedBranch(currentBranch(dirArg)))
+  if (["commit", "merge", "rebase", "cherry-pick", "pull", "am", "revert"].includes(sub) && !/^--(abort|quit|continue|skip)$/.test(rest[0] ?? "") && !midRebase(dirArg) && !onAllowedBranch(currentBranch(dirArg)))
     block(`${agentType} commits only on ${roleRules.branches.join(", ")}.`);
   if (sub === "push") {
     if (has(/^(--force|--force-with-lease|--force-if-includes)/) || has(/^-[a-z]*f/i) || has(/^\+/)) block("force push is blocked.");
@@ -605,6 +602,7 @@ function checkGit(args) {
     if (inSubagent) {
       const diffNames = (a) => { try { return execFileSync("git", ["diff", "--name-only", ...a], { cwd: dirArg, stdio: ["ignore", "pipe", "ignore"] }).toString().split(/\r?\n/).filter(Boolean).map(key); } catch { return []; } };
       // What the commit takes: the index, plus every tracked change with -a, plus the paths it names (git commit <path>).
+      if ((roleRules?.mayEditOnly || roleRules?.mayNotEdit) && has(/^--pathspec-from-file(=|$)/)) block(`${agentType} cannot commit with --pathspec-from-file: the guard cannot read the file. Name the paths on the command line instead.`);
       const paths = [];
       for (let k = 0; k < rest.length; k++) {
         const a = rest[k];
@@ -726,12 +724,19 @@ function gitOnlyReads(args) {
   if (sub === "tag") return !positional.length || rest.some((a) => /^(-l|--list|--contains|--no-contains|--points-at|--merged|--no-merged)/.test(a));
   if (sub === "worktree") return positional[0] === "list";
   // git config writes whenever it gets a key and a value, even next to --list: only the forms that cannot write pass.
+  // Fail closed: past pure flags and a file option's value, only a list with no key, or one get with exactly one key.
   if (sub === "config") {
-    if (rest.some((a) => /^(--(add|replace-all|unset|unset-all|rename-section|remove-section|edit)|-e)$/.test(a))) return false;
-    if (positional[0] === "list") return positional.length === 1;
-    if (positional[0] === "get") return positional.length >= 2 && positional.length <= 3;
-    if (rest.some((a) => /^(--list|-l)$/.test(a))) return positional.length === 0;
-    if (rest.some((a) => /^--(get|get-all|get-regexp)$/.test(a))) return positional.length >= 1 && positional.length <= 2;
+    const words = [];
+    for (let k = 0; k < rest.length; k++) {
+      const a = rest[k];
+      if (/^(--show-origin|--show-scope|--name-only|-z|--null|--local|--global|--system|--worktree|--includes|--(file|blob)=.*)$/.test(a)) continue;
+      if (/^(-f|--file|--blob)$/.test(a)) { k++; continue; }
+      words.push(a);
+    }
+    const flags = words.filter((a) => a.startsWith("-")), pos = words.filter((a) => !a.startsWith("-"));
+    if (flags.length === 1 && /^(--list|-l)$/.test(flags[0])) return pos.length === 0;
+    if (flags.length === 1 && /^--(get|get-all|get-regexp)$/.test(flags[0])) return pos.length === 1;
+    if (flags.length === 0 && pos[0] === "get") return pos.length === 2;
     return false;
   }
   return false;

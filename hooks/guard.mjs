@@ -119,7 +119,24 @@ function writeTargets(tokens) {
   // An empty word is never a file: BSD `sed -i '' 's/a/b/' f` passes an empty backup suffix.
   const args = tokens.slice(1).filter((t) => t !== "" && !t.startsWith("-") && !/^(\/dev\/null|\$null|nul)$/i.test(t));
   if (/^sed$/i.test(tokens[0])) return tokens.some((t) => /^(-[A-Za-z]*i|--in-place)/.test(t)) ? args.slice(1) : [];
-  if (/^(cp|copy|copy-item)$/i.test(tokens[0])) {
+  // PowerShell cmdlets: the target is -Path, -LiteralPath or -FilePath (or the first positional), never an option's
+  // value (-Value, -ItemType). A copy writes -Destination (or the second positional); a move changes both.
+  if (/^(new-item|ni|set-content|sc|add-content|ac|out-file|clear-content|remove-item|ri|move-item|mi|copy-item|rename-item|ren|md)$/i.test(tokens[0])) {
+    const named = {}, positional = [];
+    for (let i = 1; i < tokens.length; i++) {
+      const t = tokens[i], m = /^-([A-Za-z]+)(?::(.*))?$/.exec(t);
+      if (!m) { if (t !== "") positional.push(t); continue; }
+      const name = m[1].toLowerCase();
+      if (m[2] !== undefined) named[name] = m[2];
+      else if (!/^(force|recurse|nonewline|passthru|whatif|confirm|append|noclobber|container)$/.test(name)) named[name] = tokens[++i];
+    }
+    const pick = (...ns) => ns.map((n) => named[n]).find((v) => v !== undefined);
+    const src = pick("path", "literalpath", "lp", "filepath") ?? positional[0];
+    const dest = pick("destination", "dest") ?? positional[1];
+    const list = /^(copy-item|cp|copy)$/i.test(tokens[0]) ? [dest] : /^(move-item|mi)$/i.test(tokens[0]) ? [src, dest] : [src];
+    return list.filter((t) => t && !/^(\/dev\/null|\$null|nul)$/i.test(t));
+  }
+  if (/^(cp|copy)$/i.test(tokens[0])) {
     const flag = tokens.findIndex((t) => /^-dest/i.test(t));
     return flag >= 0 ? tokens.slice(flag + 1, flag + 2) : args.slice(-1);
   }
@@ -569,6 +586,10 @@ function checkGit(args) {
   if (inSubagent && ["commit", "merge", "rebase", "cherry-pick", "pull", "am", "revert"].includes(sub) && detached(dirArg) && !midRebase(dirArg)) {
     block(`HEAD is detached in ${dirArg}: git ${sub} would put commits on no branch. Report BLOCKED; the orchestrator puts you back on your branch.`);
   }
+  // roles.<name>.branches: every command that makes commits on the current branch. A rebase under way was started on
+  // an allowed branch, and --abort or --quit undoes.
+  if (["commit", "merge", "rebase", "cherry-pick", "pull", "am", "revert"].includes(sub) && !has(/^--(abort|quit)$/) && !midRebase(dirArg) && !onAllowedBranch(currentBranch(dirArg)))
+    block(`${agentType} commits only on ${roleRules.branches.join(", ")}.`);
   if (sub === "push") {
     if (has(/^(--force|--force-with-lease|--force-if-includes)/) || has(/^-[a-z]*f/i) || has(/^\+/)) block("force push is blocked.");
     if (has(/^--no-verify$/)) block("--no-verify is blocked. Fix the failing hook instead.");
@@ -580,12 +601,19 @@ function checkGit(args) {
     if (broadAddBlocked && (has(/^--all$/) || has(/^-[a-z]*a/i))) block("`git commit -a` stages everything. Stage the story's files by name.");
     const b = currentBranch(dirArg);
     if (b && protectedBranches.includes(b)) block(`commits on ${b} are blocked. Create the story branch first.`);
-    if (!onAllowedBranch(b)) block(`${agentType} commits only on ${roleRules.branches.join(", ")}.`);
     // A role must not commit a change to a locked file: the Stop check compares against HEAD.
     if (inSubagent) {
-      let staged = [];
-      try { staged = execFileSync("git", ["diff", "--cached", "--name-only"], { cwd: dirArg, stdio: ["ignore", "pipe", "ignore"] }).toString().split(/\r?\n/).filter(Boolean).map(key); }
-      catch { /* not a repository: nothing staged */ }
+      const diffNames = (a) => { try { return execFileSync("git", ["diff", "--name-only", ...a], { cwd: dirArg, stdio: ["ignore", "pipe", "ignore"] }).toString().split(/\r?\n/).filter(Boolean).map(key); } catch { return []; } };
+      // What the commit takes: the index, plus every tracked change with -a, plus the paths it names (git commit <path>).
+      const paths = [];
+      for (let k = 0; k < rest.length; k++) {
+        const a = rest[k];
+        if (a === "--") { paths.push(...rest.slice(k + 1)); break; }
+        if (/^(-m|-F|-C|-c|-t|--message|--file|--author|--date|--template|--reuse-message|--reedit-message|--fixup|--squash|--cleanup|--trailer|--pathspec-from-file)$/.test(a)) { k++; continue; }
+        if (!a.startsWith("-")) paths.push(a);
+      }
+      const all = has(/^--all$/) || has(/^-[a-zA-Z]*a[a-zA-Z]*$/);
+      const staged = [...new Set([...diffNames(["--cached"]), ...(all ? diffNames(["HEAD"]) : []), ...(paths.length ? diffNames(["HEAD", "--", ...paths]) : [])])];
       const hit = staged.find((f) => locked.has(f) || lockedReal.has(f) || f === LOCK_REL);
       if (hit) block(`${hit} is locked. Unstage it; only the orchestrator commits changes to locked files.`);
       const foreign = staged.find(outsideRole);
@@ -697,7 +725,15 @@ function gitOnlyReads(args) {
   if (sub === "remote") return !positional.length || /^(show|get-url)$/.test(positional[0]);
   if (sub === "tag") return !positional.length || rest.some((a) => /^(-l|--list|--contains|--no-contains|--points-at|--merged|--no-merged)/.test(a));
   if (sub === "worktree") return positional[0] === "list";
-  if (sub === "config") return rest.some((a) => /^(--get|--list|-l)/.test(a));
+  // git config writes whenever it gets a key and a value, even next to --list: only the forms that cannot write pass.
+  if (sub === "config") {
+    if (rest.some((a) => /^(--(add|replace-all|unset|unset-all|rename-section|remove-section|edit)|-e)$/.test(a))) return false;
+    if (positional[0] === "list") return positional.length === 1;
+    if (positional[0] === "get") return positional.length >= 2 && positional.length <= 3;
+    if (rest.some((a) => /^(--list|-l)$/.test(a))) return positional.length === 0;
+    if (rest.some((a) => /^--(get|get-all|get-regexp)$/.test(a))) return positional.length >= 1 && positional.length <= 2;
+    return false;
+  }
   return false;
 }
 

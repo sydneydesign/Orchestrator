@@ -10,7 +10,8 @@ Per-role paths and branches, and a project procedure on top of the plugin's. a p
 - `roles.<name>.verifyOnStop: true` runs `verify.onBuilderStop`, the lock checks and the same-failure breaker for that role, as for the builder.
 - `procedure`: the path of a project skill. The session start tells each session to load it right after `orchestrate`, and that its rules win where they conflict. Role agents cannot load it, as they cannot load `orchestrate`.
 - Shell fixes for every project: the git lines in the body of a `cat > f <<EOF` heredoc are checked, so a script written and run on one line still runs its git checks. A read-only role runs only git commands that read: `git branch -D`, `git tag x`, `git remote remove` and `git diff --output` are blocked. A read-only role cannot run `npm install` and the like.
-- `hooks/check-guard.mjs` has 411 cases: the fork's role cases, adapted, and cases for each new rule.
+- `hooks/check-guard.mjs` has 437 cases: the fork's role cases, adapted, and cases for each new rule.
+- A project that switches from its own fork of the guard sets these keys first. `readOnly` on each project role: the plugin's default read-only roles are `reviewer`, `researcher` and `designer`, and a role it does not know writes. `verifyOnStop: true` on each role besides the builder that must pass the fast checks before it stops. `procedure` with the path of the project's own skill.
 
 ## 0.17.0 — 2026-11-30
 

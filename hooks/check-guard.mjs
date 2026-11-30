@@ -434,6 +434,29 @@ const cases = [
   ["roles","designer: New-Item outside its paths is blocked","New-Item -Path scripts/a.mjs","designer",2,"does not edit","PowerShell"],
   ["roles","designer: md outside its paths is blocked","md canvas","designer",2,"does not edit","PowerShell"],
   ["roles","designer: New-Item inside its paths passes","New-Item -Path src/a.tsx","designer",0,"","PowerShell"],
+  // 0.18.0 review: PowerShell option values are not paths; every commit-making git command keeps to the branches;
+  // a read-only role's git config cannot write.
+  ["roles","designer: New-Item -ItemType File -Path inside its paths passes","New-Item -ItemType File -Path src/n.tsx","designer",0,"","PowerShell"],
+  ["roles","designer: Set-Content -Path inside its paths with -Value passes","Set-Content -Path src/a.tsx -Value hello","designer",0,"","PowerShell"],
+  ["roles","designer: Set-Content -Path outside its paths is blocked","Set-Content -Path scripts/a.mjs -Value hello","designer",2,"does not edit scripts/a.mjs","PowerShell"],
+  ["roles","designer: New-Item -Path:outside is blocked","New-Item -ItemType File -Path:scripts/a.mjs","designer",2,"does not edit scripts/a.mjs","PowerShell"],
+  ["roles","designer: Copy-Item writes only its -Destination","Copy-Item -Path scripts/a.mjs -Destination src/a.mjs","designer",0,"","PowerShell"],
+  ["rolesStory","designer: git merge off its branches is blocked","git merge explora/z","designer",2,"commits only on"],
+  ["rolesStory","designer: git revert off its branches is blocked","git revert HEAD","designer",2,"commits only on"],
+  ["rolesStory","designer: git cherry-pick off its branches is blocked","git cherry-pick abc123","designer",2,"commits only on"],
+  ["rolesStory","designer: git rebase off its branches is blocked","git rebase main","designer",2,"commits only on"],
+  ["rolesStory","designer: git am off its branches is blocked","git am x.patch","designer",2,"commits only on"],
+  ["rolesStory","designer: git pull off its branches is blocked","git pull","designer",2,"commits only on"],
+  ["rolesStory","designer: git merge --abort off its branches passes","git merge --abort","designer",0,""],
+  ["roles","designer: git merge on its branch passes","git merge story/x","designer",0,""],
+  ["story/x","reviewer: git config core.hooksPath /dev/null --list is blocked","git config core.hooksPath /dev/null --list","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: git config core.hooksPath x -l is blocked","git config core.hooksPath x -l","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: git config core.fsmonitor with --list is blocked","git config core.fsmonitor \"touch /tmp/p\" --list","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: git config --get with a value-pattern that is a write is blocked","git config --get core.fsmonitor x --list","orchestrator:reviewer",2,"read-only"],
+  ["story/x","reviewer: git config --list passes","git config --list","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: git config --get core.hooksPath passes","git config --get core.hooksPath","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: git config --get-regexp core passes","git config --get-regexp core","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: git config get core.hooksPath passes","git config get core.hooksPath","orchestrator:reviewer",0,""],
   // 0.18.0: the strict read-only git list and dependencies, for every read-only role.
   ["story/x","reviewer: cannot delete a branch","git branch -D story/y","orchestrator:reviewer",2,"read-only"],
   ["story/x","reviewer: cannot create a branch","git branch foo","orchestrator:reviewer",2,"read-only"],
@@ -493,7 +516,7 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
 // 0.18.0: what needs files on disk. A role's stop reports files outside its paths, uncommitted or committed by
 // its run; a staged file outside them blocks the commit; verifyOnStop runs the fast checks and the breaker.
 {
-  const d = repo("explora/y", { ...ROLES, verify: { onBuilderStop: ["node -e \"process.exit(3)\""], maxSameFailure: 3 } }, "roles-stop");
+  const d = repo("explora/y", { ...ROLES, git: { protectedBranches: ["main"], blockBroadAdd: false }, verify: { onBuilderStop: ["node -e \"process.exit(3)\""], maxSameFailure: 3 } }, "roles-stop");
   const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: d, stdio: "ignore" });
   const put = (f, s = "x") => { mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); writeFileSync(path.join(d, f), s); };
   let n = 0;
@@ -533,6 +556,15 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   expect("breaker: design-system (verifyOnStop) is stopped after 3 same failures", send("design-system", bashIn("npm test"), "ds-1"), 2, "failed 3 times");
   for (let i = 0; i < 3; i++) send("designer", failOnce, "dz-1");
   expect("breaker: a designer (no verifyOnStop) is not", send("designer", bashIn("npm test"), "dz-1"), 0);
+  // git commit <path> and git commit -a take files the index does not hold yet: they are checked too.
+  put("docs/a.mdx", "changed");
+  expect("commit: a path named on git commit outside the role is caught", send("designer", bashIn("git commit -m x docs/a.mdx")), 2, "does not commit docs/a.mdx");
+  expect("commit: a path after -- outside the role is caught", send("designer", bashIn("git commit -m x -- docs/a.mdx")), 2, "does not commit docs/a.mdx");
+  expect("commit: git commit -am takes a tracked change outside the role", send("designer", bashIn("git commit -am x")), 2, "does not commit docs/a.mdx");
+  g("checkout", "--", "docs/a.mdx");
+  put("src/a.tsx", "z");
+  expect("commit: a path named on git commit inside the role passes", send("designer", bashIn("git commit -m \"docs/a.mdx\" -- src/a.tsx")), 0);
+  expect("commit: git commit -a with only its own changes passes", send("designer", bashIn("git commit -a -m x")), 0);
   const plainStart = spawnSync("node", [G], { input: JSON.stringify({ cwd: dirs["story/x"], hook_event_name: "SessionStart", session_id: "np" }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dirs["story/x"] } });
   expect("session start without procedure names none", { ...plainStart, stdout: plainStart.stdout.includes("project's procedure") ? '"ask"' : plainStart.stdout }, 0);
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0 — 2026-12-04
+
+
+- `--dry-run` also prints how many pieces bring a description and links. On a project: 47 pieces, 47 with a description, 26 with links (63 links).
+
 ## 0.18.0 — 2026-11-30
 
 Per-role paths and branches, and a project procedure on top of the plugin's. a project ran its own fork of the guard to hold each role to its part of the code (the designer to its screens on `explora/` branches, the design system to its tokens and components, the builder away from both). The fork's rules move into the plugin, so a project can drop the fork. Projects that do not set the new keys keep their rules, except for the shell fixes listed last.

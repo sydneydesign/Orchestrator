@@ -12,4 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The Windows runner's default temp folder is an 8.3 short path (RUNNER~1). Use the long one.
       - run: node scripts/check-all.mjs
+        env:
+          TMP: ${{ runner.temp }}
+          TEMP: ${{ runner.temp }}

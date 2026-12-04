@@ -327,7 +327,7 @@ if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.t
   // The brief: a file under .orchestrator/work/ named in the prompt, as written (a path with spaces too) or
   // relative to the repository, the main checkout or the session's folder.
   const prompt = String(input.tool_input?.prompt ?? "");
-  const tails = [...prompt.matchAll(/(?:^|[\s\\/"'`(])\.(?:orchestrator|orquestador)[\\/]work[\\/]([^\s"'`<>|*?]+)/g)].map((x) => x[1].replace(/[.,;:)\]]+$/, ""));
+  const tails = [...prompt.matchAll(/(?:^|[\s\\/"'`(])\.(?:orchestrator|orquestador)[\\/]work[\\/]([^\s"'`<>|*?]+)/g)].map((x) => x[1].replace(/[.,;:)\]]+$/, "").replace(/\\/g, "/"));
   const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
   const found = tails.some((t) => bases.some((b) => isFile(path.join(b, STATE, "work", t))));
   if (!found) block(`${name} needs its brief: write it to ${STATE}/work/<scope>/brief.md, then pass that file's absolute path in the prompt (skill §4).`);

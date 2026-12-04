@@ -21,6 +21,10 @@ for (const [name, args] of runs) {
   const r = spawnSync(process.execPath, args, { cwd: root, encoding: "utf8" });
   const out = (r.stdout + r.stderr).trim().split("\n");
   console.log(`${r.status === 0 ? "ok  " : "FAIL"} ${name}`);
-  if (r.status !== 0) { failed++; console.log(out.slice(-40).join("\n")); }
+  if (r.status !== 0) {
+    failed++;
+    const bad = out.filter((l) => /^(FAIL|not ok|\s*✖)|failed|Error/.test(l));
+    console.log((bad.length ? bad : out.slice(-40)).join("\n"));
+  }
 }
 process.exit(failed ? 1 : 0);

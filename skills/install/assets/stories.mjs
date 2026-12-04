@@ -34,6 +34,8 @@ const DEFAULTS = {
       blocked: "🔒 Blocked", pending: "⬜ Pending", discarded: "⛔ Discarded",
     },
     storyKeywords: ["as", "i want", "so that"],
+    // A decision status is open, closed, or unknown (a warning; it counts as open). Name the values in decisionStatuses.
+    decisionOpen: "^(open)$",
     decisionClosed: "^(decided|closed|done)$",
     vague: ["fast", "quick", "quickly", "easy", "easily", "intuitive", "simple", "user-friendly", "friendly", "appropriate", "robust", "flexible", "efficient", "modern", "seamless", "seamlessly", "properly", "correctly", "nice"],
     hedges: ["should", "may", "might", "could", "ideally", "if possible", "try to", "attempt to"],
@@ -47,6 +49,7 @@ const DEFAULTS = {
       status: "Status", total: "Total", uncovered: "Activities with no working {release} story", none: "none",
       blocking: "Blocking decisions", noStories: "No stories yet.", discardedGroup: "Discarded",
       decisions: "Decisions", decision: "Decision", blocks: "Blocks", legend: "Legend",
+      decisionStatuses: "Open, Decided, Closed, Done",
     },
   };
 
@@ -65,6 +68,9 @@ const SCRIPT = path.relative(ROOT, path.join(DIR, "stories.mjs")).split(path.sep
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? `{${k}}`);
 const STATUS_ORDER = ["works", "unverified", "partial", "failing", "blocked", "pending", "discarded"];
 const DECISION_CLOSED = new RegExp(L.decisionClosed, "i");
+const DECISION_OPEN = new RegExp(L.decisionOpen, "i");
+// A project that translated decisionClosed before decisionOpen existed gets no unknown-status warnings.
+const DECISION_OPEN_KNOWN = Boolean(config.labels?.decisionOpen) || !config.labels?.decisionClosed;
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -110,15 +116,26 @@ function parseCriteria(text, file, storyId) {
   if (!text) return [];
   const criteria = [];
   const M = L.markers;
+  const ids = new Set();
+  // Any bracket that opens with a marker word, anywhere on the rule line: more than one is ambiguous.
+  const anyMarker = new RegExp(`\\[(?:${[M.test, M.manual, M.unverified, M.unbuilt, M.failing].map(escape).join("|")})(?![\\p{L}\\p{N}])[^\\]]*\\]`, "giu");
   const known = new RegExp(`\\[((?:${[M.test, M.manual, M.unverified, M.unbuilt, M.failing].map(escape).join("|")})(?![\\p{L}\\p{N}]).*)\\]\\s*$`, "iu");
   for (const block of text.split(/^- /m).slice(1)) {
     const idMatch = block.match(/^\*\*([A-Z]{2,4}-\d{3}\.\d+)\*\*/);
     if (!idMatch) { errors.push(`${file}: criterion "${block.split("\n")[0].slice(0, 40)}" has no valid ID (**${storyId}.N**).`); continue; }
     const id = idMatch[1];
     if (!id.startsWith(storyId + ".")) errors.push(`${file}: criterion ${id} does not belong to ${storyId}.`);
+    if (ids.has(id)) errors.push(`${file}: criterion ${id} is repeated.`);
+    ids.add(id);
     // The rule is the text before the first nested bullet; nested bullets are key examples.
     const head = block.split(/\n\s+[-*] /)[0].replace(/\s+/g, " ").trim();
     const examples = (block.match(/\n\s+[-*] /g) ?? []).length;
+    const count = (head.match(anyMarker) ?? []).length;
+    if (count > 1) {
+      errors.push(`${file}: criterion ${id} has ${count} verification markers. Keep exactly one.`);
+      criteria.push({ id, head, examples, kind: "unverified" });
+      continue;
+    }
     const marker = head.match(known)?.[1].trim() ?? head.match(/\[([^\]]+)\]\s*$/)?.[1].trim() ?? null;
     criteria.push({ id, head, examples, ...classify(marker, file, id) });
   }
@@ -170,9 +187,14 @@ const byCode = new Map(activities.map((a) => [a.code, a]));
 
 const decisions = new Map();
 for (const file of readDir(path.join(DIR, "decisions"))) {
-  const { data } = parseFrontmatter(readFileSync(file, "utf8"), rel(file));
-  if (!data.id) continue;
-  decisions.set(data.id, { ...data, file: rel(file), open: !DECISION_CLOSED.test(String(data.status ?? "")) });
+  const f = rel(file);
+  const { data } = parseFrontmatter(readFileSync(file, "utf8"), f);
+  if (!data.id) { errors.push(`${f}: decision has no id.`); continue; }
+  // An invalid id still registers, so the stories that name it do not add a second error.
+  if (!/^DEC-\d{3}$/.test(data.id)) errors.push(`${f}: invalid decision id "${data.id}". Use DEC-NNN.`);
+  const status = String(data.status ?? "");
+  if (DECISION_OPEN_KNOWN && !DECISION_OPEN.test(status) && !DECISION_CLOSED.test(status)) warnings.push(`${f}: status "${status}" is not one the script knows. Use one of: ${L.text.decisionStatuses}.`);
+  decisions.set(data.id, { ...data, file: f, open: !DECISION_CLOSED.test(status) });
 }
 
 const stories = [];
@@ -192,6 +214,9 @@ for (const file of readDir(path.join(DIR, "stories"))) {
     if (data.activity && data.activity !== act.name) errors.push(`${f}: activity "${data.activity}" does not match activities.json ("${act.name}").`);
   }
   if (!path.basename(file).startsWith(id + "-")) errors.push(`${f}: file name must start with ${id}-.`);
+  else if (!/^[a-z0-9][a-z0-9-]*\.md$/.test(path.basename(file).slice(id.length + 1))) warnings.push(`${f}: after ${id}- the file name uses only lowercase letters, digits and hyphens (e.g. ${id}-save-text.md).`);
+  if (!String(data.title ?? "").trim()) errors.push(`${f}: missing title.`);
+  if ("status" in data) errors.push(`${f}: remove "status:" from the frontmatter. The script computes the status from the criteria and the decisions.`);
   if (!RELEASES.includes(data.release)) errors.push(`${f}: unknown release "${data.release}". Known: ${RELEASES.join(", ")}.`);
   if (PERSONAS && data.persona && !PERSONAS.includes(data.persona)) errors.push(`${f}: persona "${data.persona}" is not in stories.config.json personas.`);
   const blockedBy = asList(data.blocked_by);

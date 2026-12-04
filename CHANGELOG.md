@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.20.0 — 2026-12-04
+
+Rules move from prose into code. An audit classified every claim in the skills, agents and references: about 18 KB restated code, and four passages contradicted it. Text that restates code drifts; a check does not.
+
+- Guard: the main session's `Agent` (and `Task`) call for a role is blocked unless its description is `<role>-<scope>` and its prompt names an existing brief under `.orchestrator/work/`. Built-in agent types pass. A role agent that launches another agent is blocked.
+- Guard: role agents are blocked from `sed -i` in every form and from starting dev servers and services (`npm run dev|start|serve|preview` and the other package managers, `vite`, `next dev|start`, `docker`/`podman` run, start and compose up).
+- Guard: read-only roles are also blocked from installing with pip, uv, cargo, brew, winget, choco, scoop, gem and go. `hooks/check-guard.mjs` has 523 cases.
+- `stories.mjs`: new errors for a repeated criterion ID, a `status:` key in a story, more than one marker on a criterion, a missing title, and a decision with no id or an id that is not `DEC-NNN`. New warnings for an unknown decision status and a file name that is not lowercase after the ID. New labels `decisionOpen` and `text.decisionStatuses`; a project that translated `decisionClosed` but not `decisionOpen` gets no status warnings. `stories.test.mjs` has 18 tests.
+- Text fixed where it contradicted the code: `harness.md` said the guard asks before a session switches the main checkout or writes in another session's worktree (it blocks both), and that a builder's Stop restores files (it refuses the stop). The stories skill listed "missing test" as an error (it is a warning) and left out ten real errors: it now points at the validator's output. `roles.md` now says to set `readOnly` for a read-only project role.
+- The guard-maintenance rules move from `harness.md`, which every project session loads, to this repository's `CLAUDE.md`.
+- New `scripts/check-docs.mjs` lints the agent-facing text: each named plugin file exists, each script flag exists in the script, each `.orchestrator.json` key is read by code, frontmatter names match files, and the version matches this file. `scripts/check-all.mjs` runs every check; GitHub Actions runs it on Linux, Windows and macOS.
+
 ## 0.19.0 — 2026-12-04
 
 

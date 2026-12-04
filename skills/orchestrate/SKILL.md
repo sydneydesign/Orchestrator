@@ -28,9 +28,7 @@ The human can open a session in the main checkout or in any worktree, and each o
 
 - One topic per session. The session start names the worktrees other sessions hold. Leave those folders and their branches to them.
 - A session opened in a linked worktree works there, on that worktree's branch. A session opened in the main checkout runs each block in a new worktree (§6.3).
-- The guard claims a worktree for the session that first edits or commits there. Another session that edits or commits there is blocked. The claim ends when its session ends, or after 2 hours without activity. Only the human releases a claim earlier: `node <this skill's directory>/scripts/sessions.mjs release <folder>`, and the guard asks them to confirm.
-- Nobody switches the main checkout off the main branch. Nobody commits on it. A merge into it needs the human's click on the guard's prompt.
-- One watcher per PR. `watch-pr.mjs` reports `watched-elsewhere` when another session already watches it.
+- The main checkout stays on the main branch, and nobody commits on it. The guard holds both, and it holds each worktree for the session that first wrote there.
 - A decision that touches another session's topic goes to the human, never into that session's section.
 
 ## 2. Decide how to do each piece of work
@@ -92,17 +90,14 @@ Done when: <the check that proves it, with the exact command>
 Budget: write your report before about <N> tool calls, even if work remains
 Write your full output to: <absolute path>/.orchestrator/work/<scope>/<role>.md
 Escalate instead of guessing when: <the open points you can foresee>
-Server: <the URL of the dev server you started, or "none">. Never start a server or service yourself.
+Server: <the URL of the dev server you started, or "none">
 Scratch files (logs, probes, measuring pages) go in your scratchpad, never as new files in the repository.
-Edit files with Edit or Write, never with sed -i.
 Leave nothing running: stop every process you started before you report.
 Search with grep, rg or find through Bash (Select-String, Get-ChildItem in PowerShell) when Grep and Glob are not among your tools.
 Read PDFs with the Read tool, which reads them by page; never install or script a PDF reader. When a web page fails, use another source; never fetch the same URL again.
 Put a script longer than one line (Python, Node) in a scratchpad file and run that file; never pass it as a heredoc.
 In a worktree of your own, run one plain command per call: you already run there, so never cd into it, and never put git inside ( ) or chain it with &&. Claude Code refuses git it cannot verify there.
 ```
-
-The lines from `Server:` on reach every role, which never reads `references/harness.md`. On 25 November in a project, without them: a subagent probed a server nobody had started, a design-system agent wrote a measuring page into the repository, and BSD `sed -i` failed three times on macOS. Some Claude Code versions have no Grep or Glob tool: a designer called Grep twice and got «No such tool available». The roles still list them for the versions that have them. On 26 November a researcher wrote a macOS-only script to read PDFs after `pdftotext` was missing and fetched a failing page twice, and an isolated designer had two commands refused for `cd` and git inside `( )`.
 
 Pass the story file path, never a paraphrase. A paraphrase changes the criteria the agent works from.
 
@@ -118,7 +113,7 @@ When the human corrects something mid-block, write the correction as a general r
 
 ## 5. Read every report
 
-The first line of every report is `<name>: <verdict>`. Then ✅/❌/⚠️ per criterion; each ⚠️ names the exact manual step that would verify it.
+The first line of every reply is `<name>: <verdict>`. Then ✅/❌/⚠️ per criterion; each ⚠️ names the exact manual step that would verify it.
 
 Builder statuses:
 - `DONE`: send it to review.
@@ -133,7 +128,7 @@ Rules:
 - Reject a review that lacks either verdict.
 - Reject a finding that contradicts the story or the human's instructions. Write down why in the review file.
 - Read the file the agent wrote when the summary is not enough. Do not redo the work in your own context.
-- Check a factual claim from an agent before you pass it to the human or act on it: a file, a branch, a command's effect, who decided what. Three claims were wrong: branches "to delete" no longer existed, and a decision was attributed to the wrong person.
+- Check a factual claim from an agent before you pass it to the human or act on it: a file, a branch, a command's effect, who decided what.
 
 ## 6. Story workflow
 
@@ -143,7 +138,7 @@ Load the `stories` skill to write or split stories.
 2. **Ready.** Run `node <storiesDir>/stories.mjs --ready <ID>`. Fix what you can. Product questions go to the human, batched. When you wrote or changed the criteria of a story that is not small or carries a risk tag, the human approves those criteria before the build. Batch the approvals: one message for every story about to start.
 3. **Branch.** Isolated profile: `story/<ID>-<slug>`, and a writer gets its own workspace with `isolation: worktree`. Live profile: the block's stories share one branch, `block/<slug>`, in a worktree of its own. A session opened in a linked worktree on its own branch already has its block's worktree: it works there. Otherwise:
    - **Inside Orca** (`ORCA_TERMINAL_HANDLE` is set), open the block as a child of the main checkout, with its own session: `node <this skill's directory>/scripts/block.mjs --slug <slug> --mode <your own permission mode> --prompt "<the block in one line; its plan is in your section of the ledger>"`. Write that ledger section first, headed with the new worktree's branch. The script creates the worktree through Orca, runs the project's setup and opens Claude there. Tell the human the tab's name. The block is that session's topic from then on: leave its worktree to it. Exit 3 means Orca is not reachable: use the next point.
-   - **Outside Orca:** `git -C <main checkout> worktree add .claude/worktrees/block-<slug> -b block/<slug>` (`.claude/worktrees/` is in `.gitignore`; add it if not). Run `node .orchestrator/worktree.mjs setup <path>` when the project has a `worktree` key, then move your session into it with EnterWorktree and its `path`. Orca does not show worktrees under `.claude/worktrees/`. Your subagents and the dev server work there. The main checkout stays on the main branch: the human merges from it, and the guard blocks anyone who switches it. At the close, ExitWorktree with `keep`, then merge the block from the main checkout. A story that changes what a person sees: take its before screenshots now (`references/ship.md`).
+   - **Outside Orca:** `git -C <main checkout> worktree add .claude/worktrees/block-<slug> -b block/<slug>` (`.claude/worktrees/` is in `.gitignore`; add it if not). Run `node .orchestrator/worktree.mjs setup <path>` when the project has a `worktree` key, then move your session into it with EnterWorktree and its `path`. Orca does not show worktrees there. Your subagents and the dev server work there. At the close, ExitWorktree with `keep`, then merge the block from the main checkout. A story that changes what a person sees: take its before screenshots now (`references/ship.md`).
 4. **Build.** The builder writes the acceptance tests first, watches them fail, then implements until the verification commands pass. One run, red to green. When `.orchestrator.json` has `ui` and a browser is available (`references/harness.md`, **Browser**), the UI check runs: the builder's rule 12 when it has a command-line browser, otherwise yours after its DONE. Only one agent drives the browser at a time. Before you call a UI story done, open the builder's screenshots yourself and look at them. Two rounds passed code review with a table header floating over another band, and the human saw it at once.
 5. **Lock.** As soon as the builder reports DONE, add the acceptance-test files to `.orchestrator/locked-tests.txt`, with the helpers they import and the test runner's config. Commit the list and those files on their own: the guard compares them against that commit when a builder stops. From here no agent can edit them, so the fix loop cannot weaken them. A test for behaviour that polish added needs its own criterion in the story before you lock it: two tests were locked under criteria they did not observe.
 6. **Review.** One fresh `reviewer` judges the diff up to one exact commit, named in its brief, against the story: tests first (do they observe each criterion?), then story compliance, then code quality. It trusts the builder's command output and the CI result, and runs a check of its own only to probe a doubt. A second reviewer joins only for a risk tag that names its concern: a security role for a security tag, `copywriter` or `designer` when the story changes user-facing text or UI and the project names them. Each extra reviewer costs a whole agent session per story.
@@ -202,7 +197,7 @@ Read `references/git.md`, and `references/ship.md` before you open a pull reques
 At the end of a block of work:
 1. Run `verify.all` from `.orchestrator.json` once for the block, then `node <storiesDir>/stories.mjs --tests`. Builders run only the fast `verify.onBuilderStop`; the full set runs here, or in CI.
 2. Settle the helpers: stop each agent with TaskStop as soon as you have read its report, so nothing keeps running. Every agent you launched has reported, and every writer worktree is removed or named in the report. Do not end the turn before that.
-3. Write the lessons into the `Lessons` section of `CLAUDE.md`, or into the file of the role that failed. A lesson enters only if a real failure in this project caused it; note that failure in one line next to the rule. One rule, one home: never copy a rule into a second file. Remove a lesson when code now prevents its failure (`references/harness.md`, **Enforced by code**).
-4. Rewrite your own section of the shared ledger to the current state only, about 50 lines: in progress, open rulings, pending with the human. Remove your section when your topic is closed. The history lives in git. A 640-line ledger had piled up.
-5. Tidy, without being asked. First move what must last out of `.orchestrator/work/` (a report that a story or decision cites goes to the project's docs, and the link follows it). Then run `node <this skill's directory>/scripts/tidy.mjs`, read the preview, and run it again with `--run`, adding `--keep <scope>` for work still in progress. It deletes the closed work folders, the local branches merged into the main branch with their clean worktrees, the agent worktrees nobody committed to, and the caches listed in `.orchestrator.json` → `tidy.caches`; each worktree's `worktree.teardown` runs first. It keeps a folder a tracked file still cites, and a worktree with changes; deal with what it names. Rules alone did not hold: 85 MB of work files, 29 merged branches and nine links into deleted folders piled up (a project, 2026-11-19 and 11-20).
+3. Write the lessons into the `Lessons` section of `CLAUDE.md`, or into the file of the role that failed. A lesson enters only if a real failure in this project caused it; note that failure in one line next to the rule. One rule, one home: never copy a rule into a second file. Remove a lesson when code now prevents its failure: a guard case in the plugin's `hooks/check-guard.mjs`, a validator error, or a test.
+4. Rewrite your own section of the shared ledger to the current state only, about 50 lines: in progress, open rulings, pending with the human. Remove your section when your topic is closed. The history lives in git.
+5. Tidy, without being asked. First move what must last out of `.orchestrator/work/` (a report that a story or decision cites goes to the project's docs, and the link follows it). Then run `node <this skill's directory>/scripts/tidy.mjs`, read the preview, and run it again with `--run`, adding `--keep <scope>` for work still in progress. Deal with what it names as kept.
 6. Give the human the batched review list: one line per item, bad news first. Include the roles you created or retired, your technical rulings, and any UI check that was skipped. Name every branch with commits that are not on the remote, with its count, and every finished story branch that is not merged. Ask once whether to merge the block's accepted work into the main branch (`references/git.md`), and whether to push and open the PRs; work that lives on one machine only is lost with it. Name each watched PR with its state, and the review themes that reached a second PR (`references/ship.md`).

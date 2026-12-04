@@ -7,7 +7,7 @@
 
 import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -305,6 +305,33 @@ const procedureSkill = typeof config.procedure === "string" && config.procedure.
 const takesProcedure = (s) => /(^|:)orchestrate$/.test(s) || (procedureSkill !== null && s.replace(/^.*:/, "").toLowerCase() === procedureSkill.toLowerCase());
 if (input.hook_event_name === "PreToolUse" && input.tool_name === "Skill" && takesProcedure(String(input.tool_input?.skill ?? ""))) {
   if (inSubagent) block(`you are ${agentType}, not the orchestrator. Follow your brief; report NEEDS_CONTEXT when it does not cover something.`);
+}
+
+// ---------- PreToolUse: a delegation to a role is named and briefed (skill §3-§4)
+// Agent, and Task, its older name. A role is a plugin agent (orchestrator:<role>), a project agent (.claude/agents/<role>.md)
+// or a name in .orchestrator.json → roles. Built-in agents (general-purpose, Explore, Plan...) pass untouched.
+
+if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.tool_name)) {
+  if (inSubagent) block(`role agents never launch other agents. Report what you need, and the orchestrator delegates it.`);
+  const type = String(input.tool_input?.subagent_type ?? "");
+  const m = /^([^:]+):(.+)$/.exec(type);
+  const role = m ? m[2] : type;
+  const main = mainCheckout(cwd);
+  const bases = [...new Set([root, main, process.env.CLAUDE_PROJECT_DIR, cwd].filter(Boolean).map((b) => path.resolve(b)))];
+  const projectAgent = !m && Boolean(type) && !/[\\/]/.test(type) && bases.some((b) => existsSync(path.join(b, ".claude", "agents", `${type}.md`)));
+  const isRoleAgent = Boolean(type) && ((m ? m[1] === "orchestrator" : projectAgent) || Object.hasOwn(config.roles ?? {}, role));
+  if (!isRoleAgent) process.exit(0);
+  const name = String(input.tool_input?.description ?? "").trim();
+  const esc = role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (!new RegExp(`^${esc}-[\\w.-]+$`).test(name)) block(`name the agent \`${role}-<scope>\` in the Agent tool's description (for example \`${role}-ACC-002\`), not \`${name}\`. The scope is the story ID or a short topic (skill §3).`);
+  // The brief: a file under .orchestrator/work/ named in the prompt, as written (a path with spaces too) or
+  // relative to the repository, the main checkout or the session's folder.
+  const prompt = String(input.tool_input?.prompt ?? "");
+  const tails = [...prompt.matchAll(/(?:^|[\s\\/"'`(])\.(?:orchestrator|orquestador)[\\/]work[\\/]([^\s"'`<>|*?]+)/g)].map((x) => x[1].replace(/[.,;:)\]]+$/, ""));
+  const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
+  const found = tails.some((t) => bases.some((b) => isFile(path.join(b, STATE, "work", t))));
+  if (!found) block(`${name} needs its brief: write it to ${STATE}/work/<scope>/brief.md, then pass that file's absolute path in the prompt (skill §4).`);
+  process.exit(0);
 }
 
 // ---------- PreToolUse: file edits
@@ -742,6 +769,50 @@ function gitOnlyReads(args) {
   return false;
 }
 
+// A program's bare name: /usr/bin/npm, npm.cmd and NPM.EXE are npm.
+const progName = (t) => String(t ?? "").replace(/^.*[\\/]/, "").toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
+// The words after the program that are not flags. Fail closed: a flag's value counts as a word.
+const plainWords = (t) => t.slice(1).filter((x) => !x.startsWith("-")).map((x) => x.toLowerCase());
+// A package manager or toolchain that changes the project's dependencies or installs a tool.
+function changesDependencies(t) {
+  const p = progName(t[0]), w = plainWords(t);
+  if (/^(npm|pnpm|yarn|bun)$/.test(p)) return [t[1] ?? "", w[0] ?? ""].some((v) => /^(i|install|ci|add|remove|uninstall|rm|update|up|upgrade|link|publish)$/i.test(v));
+  if (/^(pip|pip3|pip[0-9.]+)$/.test(p)) return /^(install|uninstall|download)$/.test(w[0] ?? "");
+  if (/^(python[0-9.]*|py)$/.test(p)) { const k = t.indexOf("-m"); return k >= 0 && /^pip[0-9.]*$/i.test(t[k + 1] ?? "") && /^(install|uninstall)$/i.test(t.slice(k + 2).find((x) => !x.startsWith("-")) ?? ""); }
+  if (p === "uv") return (w[0] === "pip" && /^(install|uninstall|sync)$/.test(w[1] ?? "")) || /^(add|remove|sync)$/.test(w[0] ?? "") || (w[0] === "tool" && w[1] === "install");
+  if (p === "cargo") return /^(add|install|remove)$/.test(w[0] ?? "");
+  if (/^(brew|winget|choco|scoop|gem)$/.test(p)) return /^(install|reinstall|upgrade|uninstall)$/.test(w[0] ?? "");
+  if (p === "go") return /^(install|get)$/.test(w[0] ?? "");
+  return false;
+}
+// A command that starts a dev server or a service. Runners (npx vite, pnpm exec next dev) count as what they run.
+function startsService(t) {
+  let p = progName(t[0]), rest = t.slice(1);
+  const words = () => rest.filter((x) => !x.startsWith("-")).map((x) => x.toLowerCase());
+  const runner = /^(npx|bunx|pnpx)$/.test(p) ? 0 : /^(npm|pnpm|yarn|bun)$/.test(p) && /^(exec|dlx|x)$/.test(words()[0] ?? "") ? 1 : -1;
+  if (runner >= 0) {
+    const k = rest.findIndex((x) => !x.startsWith("-") && x.toLowerCase() === words()[runner]);
+    if (k < 0) return false;
+    p = progName(rest[k]); rest = rest.slice(k + 1);
+  }
+  const w = words();
+  if (/^(npm|pnpm|yarn|bun)$/.test(p)) {
+    const r = w.findIndex((x) => /^(run|run-script)$/.test(x));
+    return /^(dev|start|serve|preview)(:|$)/.test((r >= 0 ? w[r + 1] : w[0]) ?? "");
+  }
+  if (p === "vite") return !w.some((x) => /^(build|optimize)$/.test(x));
+  if (p === "next") return /^(dev|start)$/.test(w[0] ?? "");
+  if (p === "docker-compose" || p === "podman-compose") return w.some((x) => /^(up|run|start)$/.test(x));
+  if (p === "docker" || p === "podman") {
+    const i = w.findIndex((x) => /^(run|compose|container|start|exec|build|ps|logs|stop|pull|push|images|image|inspect|rm|kill|network|volume|system)$/.test(x));
+    if (i < 0) return false;
+    if (w[i] === "run" || w[i] === "start") return true;
+    if (w[i] === "compose") return w.slice(i + 1).some((x) => /^(up|run|start)$/.test(x));
+    if (w[i] === "container") return /^(run|start)$/.test(w[i + 1] ?? "");
+  }
+  return false;
+}
+
 // True after a cd the guard could not follow: relative paths are then in no known folder.
 let lostDir = false;
 function checkPaths(tokens, dir, removes = false) {
@@ -1030,7 +1101,7 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
       checkShellWrites(targets);
     }
     if (readOnlyRole) {
-      if (/^(npm|pnpm|yarn)$/i.test(tokens[0]) && /^(i|install|ci|add|remove|uninstall|rm|update|up|link|publish)$/i.test(tokens[1] ?? "")) block(`${agentType} is read-only. It does not change dependencies.`);
+      if (changesDependencies(tokens)) block(`${agentType} is read-only. It does not change dependencies or install tools. Report what you need installed.`);
       // A role set in .orchestrator.json → roles is held to the wider list (touch, mkdir, New-Item).
       const writes = roleEntry ? ROLE_WRITERS : WRITERS;
       const targets = [...(writes.test(tokens[0]) ? args.filter((t) => !t.startsWith("-")) : []), ...redirTargets]
@@ -1040,6 +1111,12 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
       // (select, a nameref, printf -v, mapfile). A read-only role writes each file's full path.
       const outside = targets.find((t) => t.includes("$") || (lostDir && !path.isAbsolute(t)) || readOnlyBlocks(path.resolve(here, t)));
       if (outside) block(`${agentType} is read-only. It writes only its report under .orchestrator/work/, and scratch files in the temp folder (not ${outside}${outside.includes("$") ? ": write the full path, not a variable the guard cannot resolve" : ""}).`);
+    }
+    // Every role (skill §4, the brief's fixed lines): Edit or Write, never sed -i; no server or service of its own.
+    if (inSubagent) {
+      const at = tokens.findIndex((t, i) => /^g?sed$/.test(progName(t)) && (i === 0 || /^(xargs|gxargs|find|parallel)$/.test(progName(tokens[0]))));
+      if (at >= 0 && tokens.slice(at + 1).some((t) => /^-[A-Za-z]*i/.test(t) || /^--in-place(=|$)/.test(t))) block("role agents edit files with Edit or Write, never with sed -i: GNU and BSD sed read -i differently.");
+      if (startsService(tokens)) block(`role agents never start a server or service (\`${tokens.join(" ").slice(0, 80)}\`). Use the server on your brief's Server: line; if it says none, report BLOCKED and name the server you need. The orchestrator starts shared services.`);
     }
   }
   if (confirmReason) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse",

@@ -1,7 +1,7 @@
 ---
 id: DEC-000
 title: What has to be chosen
-status: Open
+status: Open  # Open, then Decided, Closed or Done when the human closes it
 decides: Who decides
 date: YYYY-MM-DD
 ---

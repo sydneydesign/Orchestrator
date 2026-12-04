@@ -52,6 +52,11 @@ dirs.rolesStory = repo("story/x", ROLES, "roles-story");
 // story/y has a commit of its own, so resetting main onto it moves main.
 for (const a of [["switch", "-q", "-c", "story/y"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "y"], ["switch", "-q", "main"]])
   execFileSync("git", a, { cwd: dirs.main, stdio: "ignore" });
+// Briefs on disk for the delegation cases: one in a story repository, one in the main checkout (reached from a worktree),
+// and a project agent with no plugin prefix.
+for (const d of [dirs["story/x"], dirs.main]) { mkdirSync(path.join(d, ".orchestrator/work/acc-1"), { recursive: true }); writeFileSync(path.join(d, ".orchestrator/work/acc-1/brief.md"), "You are builder-ACC-1.\n"); }
+mkdirSync(path.join(dirs["story/x"], ".claude/agents"), { recursive: true }); writeFileSync(path.join(dirs["story/x"], ".claude/agents/figmaq.md"), "---\nname: figmaq\n---\n");
+const agentCall = (subagent_type, description, prompt) => JSON.stringify({ subagent_type, description, prompt });
 const cases = [
   ["main", "quoted git run through xargs is checked", "echo x | xargs -I{} sh -c 'true' ; printf '%s' 'git commit -m x' | xargs -0 -I{} env {}", "", 2, "commits on main"],
   ["main", "quoted git handed to any program is checked", 'npx some-runner "git commit -m x"', "", 2, "commits on main"],
@@ -384,7 +389,7 @@ const cases = [
   ["roles","designer: cannot redirect outside its paths","echo x > scripts/token-exceptions.json","designer",2,"does not edit"],
   ["roles","designer: BSD sed -i '' is read past its empty suffix","sed -i '' 's/a b/c/' docs/a.mdx","designer",2,"does not edit docs/a.mdx"],
   ["roles","designer: creates the captures folder","mkdir producto/pantallas","designer",0,""],
-  ["roles","designer: a scratchpad log named by a variable passes","S={T}/pad; npx vite > $S/vite.log 2>&1","designer",0,""],
+  ["roles","designer: a scratchpad log named by a variable passes","S={T}/pad; npx vite build > $S/vite.log 2>&1","designer",0,""],
   ["roles","designer: a variable naming a folder outside its paths is read","D=canvas; echo x > $D/a.mjs","designer",2,"does not edit"],
   ["roles","designer: $( ) in a fixed folder outside its paths is blocked","echo x > canvas/$(date).mjs","designer",2,"does not edit"],
   ["roles","designer: a fixed folder glued to a variable counts","echo x > canvas/a$X.mjs","designer",2,"does not edit"],
@@ -486,6 +491,85 @@ const cases = [
   ["story/x","cd - loses the folder","cd - && rm tests/a.test.js","",0,"could name"],
   ["story/x","popd loses the folder","popd; rm tests/a.test.js","",0,"could name"],
   ["story/x","after a lost cd, a relative path that is a locked file asks","cd $X && rm tests/a.test.js","",0,"could name"],
+  // Delegation (skill §3-§4): a role agent is named <role>-<scope> and briefed through a file under .orchestrator/work/.
+  ["story/x","Agent: a named, briefed builder passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: BRIEF. Story ACC-1."),"",0,"","Agent"],
+  ["story/x","Agent: a builder named by its task is blocked",agentCall("orchestrator:builder","Implement login","Brief: BRIEF"),"",2,"builder-<scope>","Agent"],
+  ["story/x","Agent: a role name alone is blocked",agentCall("orchestrator:reviewer","reviewer","Brief: BRIEF"),"",2,"reviewer-<scope>","Agent"],
+  ["story/x","Agent: another role's name is blocked",agentCall("orchestrator:reviewer","builder-ACC-1","Brief: BRIEF"),"",2,"reviewer-<scope>","Agent"],
+  ["story/x","Agent: a prompt without a brief is blocked",agentCall("orchestrator:builder","builder-ACC-1","Implement ACC-1 from the story."),"",2,"needs its brief","Agent"],
+  ["story/x","Agent: a brief that does not exist is blocked",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/zz/brief.md"),"",2,"needs its brief","Agent"],
+  ["story/x","Agent: a folder is not a brief",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/acc-1"),"",2,"needs its brief","Agent"],
+  ["story/x","Agent: a relative brief path passes",agentCall("orchestrator:builder","builder-ACC-1","Read .orchestrator/work/acc-1/brief.md first."),"",0,"","Agent"],
+  ["story/x","Agent: a brief path with spaces passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: C:/Users/Some One/Claude Code/x/.orchestrator/work/acc-1/brief.md."),"",0,"","Agent"],
+  ["story/x","Agent: a brief path with backslashes passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: C:\\x\\.orchestrator\\work\\acc-1\\brief.md"),"",0,"","Agent"],
+  ["worktree","Agent: from a worktree, the brief in the main checkout passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/acc-1/brief.md"),"",0,"","Agent","wt-owner"],
+  ["story/x","Agent: a project agent from .claude/agents is held too",agentCall("figmaq","check the frames","Brief: BRIEF"),"",2,"figmaq-<scope>","Agent"],
+  ["story/x","Agent: a named, briefed project agent passes",agentCall("figmaq","figmaq-home","Brief: BRIEF"),"",0,"","Agent"],
+  ["rolesStory","Agent: a role named in .orchestrator.json roles is held too",agentCall("auditor","audit","x"),"",2,"auditor-<scope>","Agent"],
+  ["story/x","Agent: general-purpose passes untouched",agentCall("general-purpose","Find the config","Look around."),"",0,"","Agent"],
+  ["story/x","Agent: Explore passes untouched",agentCall("Explore","search","x"),"",0,"","Agent"],
+  ["story/x","Agent: no subagent_type passes untouched",agentCall("","search","x"),"",0,"","Agent"],
+  ["story/x","Agent: another plugin's agent passes untouched",agentCall("figma:helper","x","y"),"",0,"","Agent"],
+  ["story/x","Task: the older tool name is held too",agentCall("orchestrator:builder","do it","Brief: BRIEF"),"",2,"builder-<scope>","Task"],
+  ["story/x","Agent: a role agent never launches another",agentCall("general-purpose","x","y"),"orchestrator:designer",2,"never launch","Agent"],
+  // Every role edits with Edit or Write, never sed -i.
+  ["story/x","builder: sed -i is blocked","sed -i 's/a/b/' README.md","orchestrator:builder",2,"never with sed -i"],
+  ["story/x","builder: sed -i.bak is blocked","sed -i.bak 's/a/b/' README.md","orchestrator:builder",2,"never with sed -i"],
+  ["story/x","builder: sed --in-place=.bak is blocked","sed --in-place=.bak s/a/b/ README.md","orchestrator:builder",2,"never with sed -i"],
+  ["story/x","builder: sed -Ei is blocked","sed -Ei s/a/b/ README.md","orchestrator:builder",2,"never with sed -i"],
+  ["story/x","builder: gsed -i is blocked","gsed -i s/a/b/ README.md","orchestrator:builder",2,"never with sed -i"],
+  ["story/x","builder: sed -i through xargs is blocked","grep -l a src | xargs sed -i s/a/b/","orchestrator:builder",2,"never with sed -i"],
+  ["story/x","builder: sed -i in PowerShell is blocked","sed -i s/a/b/ README.md","orchestrator:builder",2,"never with sed -i","PowerShell"],
+  ["story/x","builder: sed -n prints and passes","sed -n 1,5p README.md","orchestrator:builder",0,""],
+  ["story/x","builder: sed -E -e prints and passes","sed -E -e s/a/b/ README.md","orchestrator:builder",0,""],
+  ["story/x","orchestrator: sed -i passes (the rule is for roles)","sed -i s/a/b/ README.md","",0,""],
+  // No role starts a dev server or a service; the orchestrator starts shared services.
+  ["story/x","builder: npm run dev is blocked","npm run dev","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: npm start is blocked","npm start","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: pnpm dev is blocked","pnpm dev","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: yarn start is blocked","yarn start","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: bun run serve is blocked","bun run serve","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: npm run dev:web -- --port is blocked","npm run dev:web -- --port 3001","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: npm run dev in the background is blocked","npm run dev &","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: npm --prefix web run dev is blocked","npm --prefix web run dev","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: npx vite is blocked","npx vite","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: vite --port is blocked","vite --port 3000","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: pnpm exec vite preview is blocked","pnpm exec vite preview","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: next dev is blocked","next dev","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: npx next start is blocked","npx next start","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: docker compose up -d is blocked","docker compose up -d","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: docker-compose up is blocked","docker-compose up","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: docker run is blocked","docker run -it --rm postgres","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: docker container run is blocked","docker container run postgres","orchestrator:builder",2,"never start a server"],
+  ["story/x","builder: npm run dev in PowerShell is blocked","npm run dev","orchestrator:builder",2,"never start a server","PowerShell"],
+  ["story/x","reviewer: npm run dev is blocked","npm run dev","orchestrator:reviewer",2,"never start a server"],
+  ["story/x","builder: npx vite build passes","npx vite build","orchestrator:builder",0,""],
+  ["story/x","builder: vite build --mode x passes","vite build --mode staging","orchestrator:builder",0,""],
+  ["story/x","builder: npx next build passes","npx next build","orchestrator:builder",0,""],
+  ["story/x","builder: npm run build passes","npm run build","orchestrator:builder",0,""],
+  ["story/x","builder: npm test passes","npm test","orchestrator:builder",0,""],
+  ["story/x","builder: docker ps passes","docker ps","orchestrator:builder",0,""],
+  ["story/x","builder: docker compose logs passes","docker compose logs web","orchestrator:builder",0,""],
+  ["story/x","orchestrator: npm run dev passes","npm run dev","",0,""],
+  // A read-only role installs nothing, in any package manager.
+  ["story/x","reviewer: pip install is blocked","pip install requests","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: pip3 install is blocked","pip3 install --user requests","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: python -m pip install is blocked","python3 -m pip install requests","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: uv pip install is blocked","uv pip install requests","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: uv add is blocked","uv add requests","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: cargo add is blocked","cargo add serde","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: cargo install is blocked","cargo install ripgrep","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: brew install is blocked","brew install poppler","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: winget install is blocked","winget install --id Git.Git","orchestrator:reviewer",2,"does not change dependencies","PowerShell"],
+  ["story/x","reviewer: choco install is blocked","choco install poppler -y","orchestrator:reviewer",2,"does not change dependencies","PowerShell"],
+  ["story/x","reviewer: gem install is blocked","gem install bundler","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: go install is blocked","go install golang.org/x/tools/gopls@latest","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: go get is blocked","go get example.com/x","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: pnpm add is blocked","pnpm add left-pad","orchestrator:reviewer",2,"does not change dependencies"],
+  ["story/x","reviewer: pip list passes","pip list","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: go version passes","go version","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: cargo tree passes","cargo tree","orchestrator:reviewer",0,""],
+  ["story/x","builder: pip install passes (a writer)","pip install requests","orchestrator:builder",0,""],
 ];
 let fail = 0;
 let caseNo = 0, extra = 0;
@@ -511,6 +595,8 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
     : tool === "EnterWorktree" ? { hook_event_name: "PreToolUse", tool_name: "EnterWorktree", tool_input: { path: dirs[command] } }
     : tool.startsWith("SessionStart:") ? { hook_event_name: "SessionStart", source: tool.slice(13) }
     : tool === "Write" ? { hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: path.resolve(dirs[branch], command), content: "x" } }
+    : tool === "Agent" || tool === "Task" ? { hook_event_name: "PreToolUse", tool_name: tool, tool_input: JSON.parse(command.replace("BRIEF", path.join(dirs[branch], ".orchestrator/work/acc-1/brief.md").split(path.sep).join("/"))) }
+    : tool === "Agent" || tool === "Task" ? { hook_event_name: "PreToolUse", tool_name: tool, tool_input: JSON.parse(command.replace("BRIEF", path.join(dirs[branch], ".orchestrator/work/acc-1/brief.md").split(path.sep).join("/"))) }
     : tool === "Skill" ? { hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: command } }
     : { hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command } };
   const input = { ...event, cwd: dirs[branch], session_id: session, ...(agent ? { agent_type: agent, agent_id: "a1" } : {}) };

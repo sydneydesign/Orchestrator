@@ -49,7 +49,7 @@ The plugin does nothing in a project without `.orchestrator.json`. In a project 
 ## Requirements
 
 - Claude Code with plugin support.
-- Node.js 20 or later on `PATH`. The guard and the story validator use it.
+- Node.js 20 or later on `PATH`. The guard and the story validator use it. Running the plugin's own tests needs Node.js 21 or later.
 - Git. The GitHub steps use the `gh` CLI.
 
 ## Installation
@@ -207,11 +207,11 @@ A project's `CLAUDE.md` can adjust the process. For example, a prototype with de
 - a commit on a detached HEAD from a role agent;
 - a command that has already failed the same way `verify.maxSameFailure` times.
 
-It asks the human before each merge into a protected branch, each pull request merge or approval, each push when `git.allowPush` is `false`, and an inline script that both mentions git and starts a program. You click; you never type the command. The orchestrator merges accepted work once per block, at the close. When a builder stops, the guard runs `verify.onBuilderStop` and refuses the stop while locked files differ from their commit.
+It asks the human before each merge into a protected branch, each pull request merge or approval, each push when `git.allowPush` is `false`, and an inline script that both mentions git and starts a program. You click; you never type the command. The orchestrator merges accepted work once per block, at the close. When a builder stops, or a role with `verifyOnStop`, the guard runs `verify.onBuilderStop` and refuses the stop while locked files differ from their commit.
 
 The full list lives in `skills/orchestrate/references/harness.md` under **Enforced by code**. A rule on that list is never repeated in the instructions.
 
-The guard catches honest mistakes. It is not a sandbox against an agent that tries to get around it. A gap gets a fix only after an agent hits it in real work (`harness.md` → **What the guard is for**).
+The guard catches honest mistakes. It is not a sandbox against an agent that tries to get around it. A gap gets a fix only after an agent hits it in real work (now in the repository's `CLAUDE.md`).
 
 ## Roles
 
@@ -246,6 +246,11 @@ These are a starting set. The orchestrator creates a project role when a job nee
 ## Upgrading
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the changes in each version. After an update, restart the CLI.
+
+**From 0.19.0 to 0.20.0.** Copy `stories.mjs` into the project again. Fix what its new errors name: repeated criterion IDs, a `status:` key in a story, two markers on one criterion, a missing title, a decision without a `DEC-NNN` id. A project with translated labels adds `decisionOpen` and `text.decisionStatuses`. Give every role launch a `<role>-<scope>` description and a brief under `.orchestrator/work/`: the guard now blocks one without them.
+
+
+**From 0.17.0 to 0.18.0.** A project with its own fork of the guard sets `roles.<name>.readOnly`, `verifyOnStop` and `procedure` in `.orchestrator.json`, then drops the fork.
 
 **From 0.15.0 to 0.16.0.** Nothing to change by hand. The first session start copies the tracked `.orchestrator/state.md` into the shared ledger; remove the tracked file with `git rm` in the next block's branch. A project rule that only the main checkout's session orchestrates can go. Restart every open session, so it loads the new guard and its session-end hook.
 

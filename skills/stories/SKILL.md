@@ -100,11 +100,7 @@ Never split by layer ("API for…", "database for…", "front end of…"). A lay
 
 ## What the validator flags
 
-`stories.mjs` checks structure on every run and readiness with `--ready`:
-
-- Errors: bad or repeated IDs, file in the wrong folder, activity name that does not match `activities.json`, unknown release or persona, missing marker, unknown marker, missing test, unknown decision or `depends_on`, discarded without reason.
-- Not ready: empty out-of-scope, empty verification, open questions, open blocking decision, hedged words in a rule.
-- Warnings: story text not in the persona/want/benefit shape, vague words ("fast", "easy", "intuitive"…), more than 6 criteria, dependency not yet working.
+`stories.mjs` prints every problem it finds, on every run, and readiness with `--ready`. Read its output; do not guess what it checks.
 
 Things the validator cannot see. Check them yourself when you write or edit a story:
 - A solution in the want: button, modal, endpoint, table. Test: would the wording change if the implementation changed?

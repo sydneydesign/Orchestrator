@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.1 — 2026-12-07
+
+- `capacity.mjs` rounds the RAM to whole gigabytes before it computes the limits. A 16 GB machine reports 15.8 GB, and it got 1 reading agent instead of 2. `capacity.test.mjs` has 8 tests.
+
 ## 0.21.0 — 2026-12-07
 
 The plugin sizes its work to the machine's memory. In a project (2026-12-05) an orchestrator ran 7 builders, 3 reviewers and up to 9 test suites at once: the machine slowed down, timing tests failed under the load, and the account spent its weekly limit. Nothing is set per project or per machine: `skills/orchestrate/scripts/capacity.mjs` computes every limit from the RAM the machine has and the RAM free now.

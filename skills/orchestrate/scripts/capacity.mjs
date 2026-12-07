@@ -44,9 +44,11 @@ export function capacity({ totalGB, freeGB, cpus = os.cpus().length, platform = 
   // macOS counts only pages nobody holds as free, not the cache it hands back: there the free figure says nothing.
   const free = platform === "darwin" && !fake ? totalGB : freeGB;
   const tight = free < totalGB / 4;
-  let writers = clamp(totalGB / 5, 1, 6);
-  const readers = clamp(totalGB / 8, 1, 4);
-  let heavyChecks = clamp(totalGB / 16, 1, 4);
+  // A "16 GB" machine reports 15.8: the limits use the whole gigabytes it was sold with.
+  const sold = Math.round(totalGB);
+  let writers = clamp(sold / 5, 1, 6);
+  const readers = clamp(sold / 8, 1, 4);
+  let heavyChecks = clamp(sold / 16, 1, 4);
   if (tight) { writers = Math.max(1, Math.floor(writers / 2)); heavyChecks = 1; }
   // Each check gets its share of 40 % of the RAM, and never more than 70 % of what is free now.
   const room = Math.min(totalGB * 0.4, free * 0.7) / heavyChecks;

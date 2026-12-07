@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ago, claim, ledgerPath, liveClaims, release } from "../skills/orchestrate/scripts/sessions.mjs";
+import { acquireSlot, addPending, capacity, checkEnv, describe, forgetAgent, kindOf, liveCounts, touchAgent } from "../skills/orchestrate/scripts/capacity.mjs";
 
 const WIN = process.platform === "win32";
 // Windows and a default macOS volume (APFS) ignore case: Tests/a.test.js and tests/a.test.js are one file.
@@ -237,6 +238,14 @@ function recordRunStart(force = false) {
 if (input.hook_event_name === "PreToolUse") recordRunStart();
 const runStart = runKey ? readRuns()[runKey] ?? null : null;
 
+// ---------- The agents alive on this machine (capacity.mjs): a subagent counts from its start to its clean stop,
+// refreshed by its tool calls.
+const CAPACITY = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "skills", "orchestrate", "scripts", "capacity.mjs");
+if (inSubagent && input.agent_id && input.hook_event_name !== "SubagentStop" && input.hook_event_name !== "Stop") {
+  touchAgent(String(input.agent_id), kindOf(agentType, readOnlyRole), agentType);
+  if (input.hook_event_name === "SubagentStart") process.exit(0);
+}
+
 // ---------- SessionStart: load the procedure
 
 if (input.hook_event_name === "SessionStart") {
@@ -287,7 +296,8 @@ if (input.hook_event_name === "SessionStart") {
     additionalContext: "This project uses orchestrator. You are an orchestrator: load the orchestrator:orchestrate skill before any work and follow it. Delegate through the Agent tool (references/harness.md). Other sessions may orchestrate this repository at the same time, each on its own topic."
       + procedure
       + (ledger ? ` The shared ledger is ${ledger}: read it, and keep your own section current.` : "")
-      + where + busy + off + legacy + unset + (debt ? ` ${debt}` : "") } }));
+      + where + busy + off + legacy + unset + (debt ? ` ${debt}` : "")
+      + ` ${describe(capacity())} The guard holds launches to these limits; run verify.all through \`node "${CAPACITY}" run "<command>"\`.` } }));
   process.exit(0);
 }
 
@@ -320,7 +330,14 @@ if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.t
   const bases = [...new Set([root, main, process.env.CLAUDE_PROJECT_DIR, cwd].filter(Boolean).map((b) => path.resolve(b)))];
   const projectAgent = !m && Boolean(type) && !/[\\/]/.test(type) && bases.some((b) => existsSync(path.join(b, ".claude", "agents", `${type}.md`)));
   const isRoleAgent = Boolean(type) && ((m ? m[1] === "orchestrator" : projectAgent) || Object.hasOwn(config.roles ?? {}, role));
-  if (!isRoleAgent) process.exit(0);
+  // Every launch, a built-in agent's too, counts against this machine's limits (capacity.mjs). A resumed agent
+  // (SendMessage) is no launch.
+  const roleReadOnly = typeof config.roles?.[role]?.readOnly === "boolean" ? config.roles[role].readOnly
+    : isRoleAgent && ["reviewer", "researcher", "designer"].includes(role);
+  const kind = kindOf(type || "general-purpose", roleReadOnly);
+  const cap = capacity(), running = liveCounts()[kind], limit = kind === "writer" ? cap.writers : cap.readers;
+  if (running >= limit) block(`${running} ${kind === "writer" ? "writing" : "reading"} agents already run on this machine, and its limit is ${limit}. ${describe(cap)} Wait for one to report, then launch. An agent that ended without a report (TaskStop, a crash) still counts for up to 30 minutes: \`node "${CAPACITY}" list\` shows them, and \`node "${CAPACITY}" forget <agent id>\` drops one.`);
+  if (!isRoleAgent) { addPending(kind, type || "general-purpose"); process.exit(0); }
   const name = String(input.tool_input?.description ?? "").trim();
   const esc = role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (!new RegExp(`^${esc}-[\\w.-]+$`).test(name)) block(`name the agent \`${role}-<scope>\` in the Agent tool's description (for example \`${role}-ACC-002\`), not \`${name}\`. The scope is the story ID or a short topic (skill §3).`);
@@ -331,6 +348,7 @@ if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.t
   const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
   const found = tails.some((t) => bases.some((b) => isFile(path.join(b, STATE, "work", t))));
   if (!found) block(`${name} needs its brief: write it to ${STATE}/work/<scope>/brief.md, then pass that file's absolute path in the prompt (skill §4).`);
+  addPending(kind, type);
   process.exit(0);
 }
 
@@ -1129,6 +1147,8 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
 // so Stop exits at once.
 
 if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop") {
+  // A stop that lets the agent go frees its place on the machine. A blocked stop keeps it at work.
+  if (inSubagent && input.agent_id) process.on("exit", (code) => { if (code === 0) forgetAgent(String(input.agent_id)); });
   // A clean stop ends the round: a resumed agent's next round starts from the HEAD it left.
   const finish = () => { recordRunStart(true); process.exit(0); };
   // A detached HEAD holds commits no branch carries: the merge of the branch would bring none of them.
@@ -1165,10 +1185,16 @@ if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop"
   if (committed.length && !input.stop_hook_active) block(`locked files were committed after the lock (${base.slice(0, 7)}): ${committed.join(", ")}. Do not undo it yourself. Report BLOCKED and name these files and the commit.`);
   if (input.stop_hook_active) finish(); // One retry for the verification commands; then the builder reports honestly.
   const deadline = Date.now() + 1000 * 1000; // Stay inside the hook timeout in hooks.json.
-  for (const c of config.verify?.onBuilderStop ?? []) {
+  const checks = config.verify?.onBuilderStop ?? [];
+  // The checks wait for a free slot on this machine, and the test runner gets the worker cap (capacity.mjs).
+  //
+  const cap = capacity();
+  if (checks.length && !acquireSlot(cap.heavyChecks, deadline - 120e3)) block(`other agents' checks held this machine's ${cap.heavyChecks} check slot${cap.heavyChecks === 1 ? "" : "s"} too long. Report the unchecked commands as ⚠️.`);
+  const env = checkEnv(cap);
+  for (const c of checks) {
     const left = deadline - Date.now();
     if (left <= 0) block("the verification checks ran out of time. Report the unchecked commands as ⚠️.");
-    try { execSync(c, { cwd: root, stdio: ["ignore", "pipe", "pipe"], timeout: left, maxBuffer: 64 * 1024 * 1024 }); }
+    try { execSync(c, { cwd: root, stdio: ["ignore", "pipe", "pipe"], timeout: left, maxBuffer: 64 * 1024 * 1024, env }); }
     catch (e) {
       const out = `${e.stdout ?? ""}${e.stderr ?? ""}`.split(/\r?\n/).slice(-40).join("\n");
       block(`\`${c}\` failed. Fix it, or report it as ❌ with this output:\n${out}`);

@@ -31,6 +31,13 @@
         ]
       }
     ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"], "timeout": 15 }
+        ]
+      }
+    ],
     "SubagentStop": [
       {
         "hooks": [

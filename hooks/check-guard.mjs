@@ -10,6 +10,9 @@ import { fileURLToPath } from "node:url";
 const G = path.resolve(process.argv[2] ?? path.join(path.dirname(fileURLToPath(import.meta.url)), "guard.mjs"));
 // realpath: on macOS the temp folder is reached through the /var -> /private/var link.
 const base = realpathSync(mkdtempSync(path.join(os.tmpdir(), "check-guard-")));
+// The machine's limits (capacity.mjs): a large machine with its own records, so cases never count the real agents
+// or each other's launches. Each case below gets a fresh records folder.
+process.env.ORCHESTRATOR_MEMORY_GB = "64,48";
 const repo = (branch, config = { git: { protectedBranches: ["main"] } }, name = branch) => {
   const d = path.join(base, name.replace(/\W/g, "_"));
   mkdirSync(path.join(d, ".orchestrator"), { recursive: true }); mkdirSync(path.join(d, "scripts/x"), { recursive: true }); mkdirSync(path.join(d, "tests"), { recursive: true });
@@ -572,7 +575,7 @@ const cases = [
   ["story/x","builder: pip install passes (a writer)","pip install requests","orchestrator:builder",0,""],
 ];
 let fail = 0;
-let caseNo = 0, extra = 0;
+let caseNo = 0, extra = 0, rt = 0;
 // session: a session id; one starting with orch (or fresh-after-clear) was launched in the main checkout.
 for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t${++caseNo}`] of cases) {
   if (command === "MAINDIR") command = `git -C "${dirs.main}" merge story/y`;
@@ -605,7 +608,7 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   const launched = /^(orch|fresh-after-clear)/.test(session) ? dirs.main : dirs[branch];
   if ((session === "symlinked" || branch === "linkedTests") && dirs.linkedTestsOk === false) { console.log(`skip ${title} (no symlinks here)`); continue; }
   if (session === "symlinked") { const link = path.join(base, "link-main"); try { symlinkSync(dirs.main, link); } catch {} input.cwd = link; if (input.tool_name === "Write") input.tool_input.file_path = path.join(link, "tests", "a.test.js"); }
-  const r = spawnSync("node", [G], { input: JSON.stringify(input), cwd: dirs[branch], encoding: "utf8", timeout: 20000, env: { ...process.env, CLAUDE_PROJECT_DIR: launched } });
+  const r = spawnSync("node", [G], { input: JSON.stringify(input), cwd: dirs[branch], encoding: "utf8", timeout: 20000, env: { ...process.env, CLAUDE_PROJECT_DIR: launched, ORCHESTRATOR_RUNTIME_DIR: path.join(base, "runtime", String(rt++)) } });
   const out = r.stderr + r.stdout;
   const ok = r.status === exit && (msg ? out.includes(msg) : !out.includes('"ask"'));
   if (!ok) fail++;
@@ -618,7 +621,7 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: d, stdio: "ignore" });
   const put = (f, s = "x") => { mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); writeFileSync(path.join(d, f), s); };
   let n = 0;
-  const send = (agent, event, id = `r${n++}`) => spawnSync("node", [G], { input: JSON.stringify({ cwd: d, session_id: "stop", ...(agent ? { agent_type: agent, agent_id: id } : {}), ...event }), encoding: "utf8", timeout: 20000, env: { ...process.env, CLAUDE_PROJECT_DIR: d } });
+  const send = (agent, event, id = `r${n++}`) => spawnSync("node", [G], { input: JSON.stringify({ cwd: d, session_id: "stop", ...(agent ? { agent_type: agent, agent_id: id } : {}), ...event }), encoding: "utf8", timeout: 20000, env: { ...process.env, CLAUDE_PROJECT_DIR: d, ORCHESTRATOR_RUNTIME_DIR: path.join(base, "runtime-roles") } });
   const stop = { hook_event_name: "SubagentStop" };
   const bashIn = (command) => ({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } });
   const expect = (title, r, exit, msg) => {
@@ -666,6 +669,46 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   const plainStart = spawnSync("node", [G], { input: JSON.stringify({ cwd: dirs["story/x"], hook_event_name: "SessionStart", session_id: "np" }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dirs["story/x"] } });
   expect("session start without procedure names none", { ...plainStart, stdout: plainStart.stdout.includes("project's procedure") ? '"ask"' : plainStart.stdout }, 0);
 }
+// The machine's limits (capacity.mjs): launches past the cap are blocked, a clean stop frees a place, the stop checks
+// take a slot and get the worker cap. (a project, 2026-12-05.)
+{
+  const d = repo("story/cap", { git: { protectedBranches: ["main"] }, verify: { onBuilderStop: ["node -e \"process.exit(process.env.VITEST_MAX_WORKERS === '1' ? 0 : 3)\""] } }, "capacity");
+  let rtn = 0, dir = "";
+  const fresh = () => { dir = path.join(base, "cap-runtime", String(rtn++)); };
+  const send = (mem, event, agent, id) => spawnSync("node", [G], { input: JSON.stringify({ cwd: d, session_id: "cap", ...(agent ? { agent_type: agent, agent_id: id } : {}), ...event }), encoding: "utf8", timeout: 20000, env: { ...process.env, CLAUDE_PROJECT_DIR: d, ORCHESTRATOR_RUNTIME_DIR: dir, ORCHESTRATOR_MEMORY_GB: mem } });
+  const launch = (type) => ({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_input: { subagent_type: type, description: "x", prompt: "y" } });
+  const expect = (title, r, exit, msg) => {
+    const out = r.stderr + r.stdout, ok = r.status === exit && (msg ? out.includes(msg) : !out.includes('"ask"'));
+    if (!ok) fail++;
+    extra++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${title}  (exit ${r.status}, want ${exit})${ok ? "" : "  " + out.slice(0, 200).replace(/\n/g, " ")}`);
+  };
+  fresh();
+  // 8 GB, 6 free: one writer, one reader.
+  send("8,6", { hook_event_name: "SubagentStart" }, "general-purpose", "w1");
+  expect("capacity: a second writer past the cap is blocked", send("8,6", launch("general-purpose")), 2, "its limit is 1");
+  expect("capacity: a reader still fits", send("8,6", launch("Explore")), 0);
+  expect("capacity: a second reader is blocked", send("8,6", launch("Explore")), 2, "reading agents already run");
+  expect("capacity: the writer's clean stop passes", send("8,6", { hook_event_name: "SubagentStop" }, "general-purpose", "w1"), 0);
+  expect("capacity: and frees its place", send("8,6", launch("general-purpose")), 0);
+  fresh();
+  // 10 GB: two writers. Launches count before their agents start.
+  expect("capacity: launch 1 of 2 passes", send("10,8", launch("general-purpose")), 0);
+  expect("capacity: launch 2 of 2 passes", send("10,8", launch("general-purpose")), 0);
+  expect("capacity: launch 3 is blocked while 2 are starting", send("10,8", launch("general-purpose")), 2, "its limit is 2");
+  fresh();
+  // 32 GB with 6 free: under a quarter free, so six writers become three.
+  for (const id of ["t1", "t2", "t3"]) send("32,6", { hook_event_name: "SubagentStart" }, "general-purpose", id);
+  expect("capacity: little free memory halves the writers", send("32,6", launch("general-purpose")), 2, "limits halved");
+  fresh();
+  const start = spawnSync("node", [G], { input: JSON.stringify({ cwd: d, hook_event_name: "SessionStart", session_id: "cap" }), encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: d, ORCHESTRATOR_RUNTIME_DIR: dir, ORCHESTRATOR_MEMORY_GB: "16,12" } });
+  expect("capacity: session start names the machine's limits", start, 0, "At most 3 writing agents and 2 reading agents");
+  // A slot left by a dead check is taken over; the check sees one test worker on a machine with 1 GB free.
+  mkdirSync(path.join(dir, "checks"), { recursive: true });
+  writeFileSync(path.join(dir, "checks", "slot-0"), JSON.stringify({ pid: 999999, at: Date.now() }));
+  expect("capacity: a builder's stop check runs with the worker cap, past a dead slot", send("8,1", { hook_event_name: "SubagentStop" }, "orchestrator:builder", "b1"), 0);
+  expect("capacity: the slot is released after the check", { status: existsSync(path.join(dir, "checks", "slot-0")) ? 1 : 0, stdout: "", stderr: "" }, 0);
+}
 rmSync(base, { recursive: true, force: true });
-console.log(fail ? `${fail} of ${cases.length + extra} failed` : `all ${cases.length + extra} passed`);
+console.log(fail ?`${fail} of ${cases.length + extra} failed` : `all ${cases.length + extra} passed`);
 process.exit(fail ? 1 : 0);

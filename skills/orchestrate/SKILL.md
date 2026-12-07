@@ -53,7 +53,7 @@ Who does it, first match wins:
 3. **Heavy reading** (research, a codebase audit, comparing sources): `researcher`, in parallel when the questions are independent.
 4. **Writing:** one writer at a time.
    - Small or coupled change, or either half of a seam → do it yourself, or one `builder` if your context is full.
-   - Two or more stories with disjoint files, no shared seam and no `depends_on` between them → parallel builders, one workspace and branch each (isolated profile). Check file overlap before launching.
+   - Two or more stories with disjoint files, no shared seam and no `depends_on` between them → parallel builders, one workspace and branch each (isolated profile). Check file overlap before launching. The session start names how many agents this machine takes at once. Queue the rest in the ledger, and launch the next when one reports.
    - Several stories for one builder: the brief asks for one commit per criterion that turns green, so work survives a run that ends early.
 
 **Exploration.** When the human wants to see a change and iterate on it fast (a layout, a flow, wording, a configuration), offer exploration. You edit directly on an `explore/<topic>` branch, in its own worktree entered as in §6.3, while the human watches the result. There is no builder, no reviewer and no new story, and locked tests may fail. Report each change in one line. When the human says the result stays, formalize it in one pass: stories, tests, one review. The options the human did not keep leave the code in that same pass; git history keeps them. Screenshots stay in `.orchestrator/work/<scope>/` and never enter git: the approved look is the commit. Discarded variants and committed screenshots each needed their own clean-up later (a project, 122 files on 2026-11-24). A builder-then-reviewer cycle for every small adjustment was too slow.
@@ -195,7 +195,7 @@ Read `references/git.md`, and `references/ship.md` before you open a pull reques
 ## 9. Close
 
 At the end of a block of work:
-1. Run `verify.all` from `.orchestrator.json` once for the block, then `node <storiesDir>/stories.mjs --tests`. Builders run only the fast `verify.onBuilderStop`; the full set runs here, or in CI.
+1. Run `verify.all` from `.orchestrator.json` once for the block, each command through `node <this skill's directory>/scripts/capacity.mjs run "<command>"`, then `node <storiesDir>/stories.mjs --tests`. Builders run only the fast `verify.onBuilderStop`; the full set runs here, or in CI.
 2. Settle the helpers: stop each agent with TaskStop as soon as you have read its report, so nothing keeps running. Every agent you launched has reported, and every writer worktree is removed or named in the report. Do not end the turn before that.
 3. Write the lessons into the `Lessons` section of `CLAUDE.md`, or into the file of the role that failed. A lesson enters only if a real failure in this project caused it; note that failure in one line next to the rule. One rule, one home: never copy a rule into a second file. Remove a lesson when code now prevents its failure: a guard case in the plugin's `hooks/check-guard.mjs`, a validator error, or a test.
 4. Rewrite your own section of the shared ledger to the current state only, about 50 lines: in progress, open rulings, pending with the human. Remove your section when your topic is closed. The history lives in git.

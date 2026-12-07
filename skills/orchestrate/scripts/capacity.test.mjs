@@ -19,6 +19,11 @@ test("limits grow with the RAM", () => {
   assert.deepEqual([8, 16, 32, 64].map((g) => at(g, g * 0.75).heavyChecks), [1, 1, 2, 4]);
 });
 
+test("a 16 GB machine that reports 15.8 GB gets the 16 GB limits", () => {
+  const c = at(15.8, 12);
+  assert.deepEqual([c.writers, c.readers, c.heavyChecks], [3, 2, 1]);
+});
+
 test("under a quarter free halves the writers and allows one check", () => {
   const c = at(32, 6);
   assert.equal(c.tight, true);

@@ -237,7 +237,7 @@ These are a starting set. The orchestrator creates a project role when a job nee
 
 | Path | Contents |
 |---|---|
-| `skills/orchestrate/` | The orchestrator's operating procedure, with references for the harness, git and roles, `scripts/tidy.mjs` for the close, `scripts/block.mjs` to open a block as a child worktree with its own session in Orca, `scripts/worktree.mjs` to set up and remove worktrees, and `scripts/pr-assets.mjs` and `scripts/watch-pr.mjs` for pull requests |
+| `skills/orchestrate/` | The orchestrator's operating procedure, with references for the harness, git and roles, `scripts/tidy.mjs` for the close, `scripts/block.mjs` to open a block as a child worktree with its own session in Orca, `scripts/worktree.mjs` to set up and remove worktrees, `scripts/capacity.mjs` for the machine's limits, and `scripts/pr-assets.mjs` and `scripts/watch-pr.mjs` for pull requests |
 | `skills/install/` | The project setup, and the assets it copies |
 | `agents/` | The shipped role contracts |
 | `hooks/` | The guard, and `check-guard.mjs`, its cases: run `node hooks/check-guard.mjs` after changing it |
@@ -246,6 +246,8 @@ These are a starting set. The orchestrator creates a project role when a job nee
 ## Upgrading
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the changes in each version. After an update, restart the CLI.
+
+**From 0.20.0 to 0.21.0.** Restart every open session, so it loads the new guard and its `SubagentStart` hook. A project whose `verify.onBuilderStop` runs the whole test suite can shorten it to the type check and the tests of the changed files (for vitest, `npx vitest run --changed <main branch>`): the full set runs at the close.
 
 **From 0.19.0 to 0.20.0.** Copy `stories.mjs` into the project again. Fix what its new errors name: repeated criterion IDs, a `status:` key in a story, two markers on one criterion, a missing title, a decision without a `DEC-NNN` id. A project with translated labels adds `decisionOpen` and `text.decisionStatuses`. Give every role launch a `<role>-<scope>` description and a brief under `.orchestrator/work/`: the guard now blocks one without them.
 

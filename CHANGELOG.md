@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0 — 2026-12-07
+
+The plugin sizes its work to the machine's memory. In a project (2026-12-05) an orchestrator ran 7 builders, 3 reviewers and up to 9 test suites at once: the machine slowed down, timing tests failed under the load, and the account spent its weekly limit. Nothing is set per project or per machine: `skills/orchestrate/scripts/capacity.mjs` computes every limit from the RAM the machine has and the RAM free now.
+
+- Limits: writing agents = RAM/5 GB (1 to 6), reading agents = RAM/8 GB (1 to 4), heavy checks at once = RAM/16 GB (1 to 4). With less than a quarter of the RAM free, the writers halve and one check runs at a time. On 16 GB: 3 writers, 2 readers, 1 check. On macOS the free figure is ignored: it leaves out the cache the system hands back.
+- Guard: an `Agent` launch past the limit is blocked, built-in agents too. Agents count across every orchestrator project on the machine, from their launch to their clean stop. An agent with no tool call for 30 minutes drops out; `capacity.mjs list` and `forget <id>` handle one that ended without a stop. A new `SubagentStart` hook records each start.
+- Guard: a builder's stop checks (`verify.onBuilderStop`) wait for a free check slot on the machine, and the test runner gets `VITEST_MAX_WORKERS`: 40 % of the RAM, at most 70 % of the free RAM, at 0.5 GB a worker, and one core left free. A value the human set stays.
+- `capacity.mjs run "<command>"` runs a command in a check slot with the same worker cap. The close runs `verify.all` through it.
+- The session start names the machine's limits. The builder runs only its own tests and the type check while it works.
+- `capacity.test.mjs` has 7 tests. `hooks/check-guard.mjs` has 535 cases; every case gets its own records folder and a fixed 64 GB machine.
+
 ## 0.20.0 — 2026-12-04
 
 Rules move from prose into code. An audit classified every claim in the skills, agents and references: about 18 KB restated code, and four passages contradicted it. Text that restates code drifts; a check does not.

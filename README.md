@@ -221,7 +221,7 @@ The guard catches honest mistakes. It is not a sandbox against an agent that tri
 | `reviewer` | its report | Judges the tests, the story compliance and the code quality of one diff |
 | `researcher` | its report | Answers one question with sources and ends with one recommendation |
 | `copywriter` | the copy master | Writes and reviews user-facing text. Only when `copy` is set. |
-| `designer` | its report | Compares the built UI against the design source. Only when `design` is set. |
+| `designer` | its report | Compares the built UI against the design source and the AI-smells checklist in `skills/orchestrate/references/ai-smells.md`. Only when `design` is set. |
 
 These are a starting set. The orchestrator creates a project role when a job needs independent judgement, different permissions, or a deliverable with its own quality bar, for example a security reviewer or a translator. Project roles live in the project's `.claude/agents/` and follow `skills/orchestrate/references/role-template.md`.
 

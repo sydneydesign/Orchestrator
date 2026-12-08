@@ -233,49 +233,6 @@ These are a starting set. The orchestrator creates a project role when a job nee
 - **The human decides what only a human can.** Everything else proceeds and is logged.
 - **Neutral by default.** The plugin assumes no stack, language or domain. Each project's measured settings and lessons live in that project.
 
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `skills/orchestrate/` | The orchestrator's operating procedure, with references for the harness, git and roles, `scripts/tidy.mjs` for the close, `scripts/block.mjs` to open a block as a child worktree with its own session in Orca, `scripts/worktree.mjs` to set up and remove worktrees, `scripts/capacity.mjs` for the machine's limits, and `scripts/pr-assets.mjs` and `scripts/watch-pr.mjs` for pull requests |
-| `skills/install/` | The project setup, and the assets it copies |
-| `agents/` | The shipped role contracts |
-| `hooks/` | The guard, and `check-guard.mjs`, its cases: run `node hooks/check-guard.mjs` after changing it |
-| `CHANGELOG.md` | Changes in each version |
-
-## Upgrading
-
-See [`CHANGELOG.md`](CHANGELOG.md) for the changes in each version. After an update, restart the CLI.
-
-**From 0.20.0 to 0.21.1.** Restart every open session, so it loads the new guard and its `SubagentStart` hook. A project whose `verify.onBuilderStop` runs the whole test suite can shorten it to the type check and the tests of the changed files (for vitest, `npx vitest run --changed <main branch>`): the full set runs at the close.
-
-**From 0.19.0 to 0.20.0.** Copy `stories.mjs` into the project again. Fix what its new errors name: repeated criterion IDs, a `status:` key in a story, two markers on one criterion, a missing title, a decision without a `DEC-NNN` id. A project with translated labels adds `decisionOpen` and `text.decisionStatuses`. Give every role launch a `<role>-<scope>` description and a brief under `.orchestrator/work/`: the guard now blocks one without them.
-
-
-**From 0.17.0 to 0.18.0.** A project with its own fork of the guard sets `roles.<name>.readOnly`, `verifyOnStop` and `procedure` in `.orchestrator.json`, then drops the fork.
-
-**From 0.15.0 to 0.16.0.** Nothing to change by hand. The first session start copies the tracked `.orchestrator/state.md` into the shared ledger; remove the tracked file with `git rm` in the next block's branch. A project rule that only the main checkout's session orchestrates can go. Restart every open session, so it loads the new guard and its session-end hook.
-
-**From 0.13.1 to 0.13.2.** Nothing to change. No code changed: the guard's scope is now written down (`harness.md` → **What the guard is for**).
-
-**From 0.13.0 to 0.13.1.** Nothing to change. A project with its own copy of `worktree.mjs` copies it again, so the guard can tell a worktree that ran its setup.
-
-**From 0.16.0 to 0.17.0.** Delete the `orca` key from `.orchestrator.json` if it has one. A project with its own copy of `tidy.mjs` copies `block.mjs` next to it.
-
-**From 0.12.0 to 0.13.0.** Nothing to change for the hierarchy: the guard and the procedure carry it. A project whose own rules have the orchestrator switch the main checkout (a live block, an exploration) drops that rule. To give isolated agents a ready worktree, add `"worktree": { "setup": [...], "copy": [...], "teardown": [...] }` to `.orchestrator.json` and rerun `/orchestrator:install`, or do its step 5.3 by hand: copy `scripts/worktree.mjs` to `.orchestrator/worktree.mjs` and register the two hooks. With the hooks, Claude Code keeps every subagent's worktree when it finishes; the close's `tidy.mjs` removes the ones nobody committed to. A project with its own copy of `tidy.mjs` or `launch.mjs` copies `worktree.mjs` next to it, since both import it.
-
-**From 0.11.2 to 0.12.0.** Copy `stories.mjs` into the project again for `--pr --link`. Optional keys: `git.mergeMethod`, `git.trustedBots`, `git.ignoredChecks`. The guard now asks before the orchestrator's merges into the main branch instead of blocking them: a project rule that the human types the merge can go. A project with its own copy of the guard ports 0.12.0's diff of `hooks/guard.mjs` whole and runs `hooks/check-guard.mjs` against it.
-
-**From 0.11.1 to 0.11.2.** Nothing to change. A project with its own copy of the guard ports 0.11.2's diff of `hooks/guard.mjs` whole: `commands()`, `programIndex()` and the constants above them depend on each other, and a guard that throws lets every command through.
-
-**From 0.10.x to 0.11.0.** Nothing to change. To watch builders work in Orca, add `"orca": { "builders": "terminal" }` to `.orchestrator.json` and run the orchestrator inside Orca. Keep Orca's `orchestration` skill out of `~/.claude/skills`; `orca-cli` is fine.
-
-**From 0.10.0 to 0.10.1.** Nothing to change. A project with its own copy of `tidy.mjs` copies it again: 0.10.0 could delete a fresh branch and miss some citations.
-
-**From 0.9.x to 0.10.0.** Nothing to change. Optionally add `"tidy": { "caches": [...] }` to `.orchestrator.json` for caches the close should clear. A project that keeps its own copy of the plugin's procedure and guard ports `scripts/tidy.mjs` and the guard's session-start note by hand.
-
-**From 0.8.x to 0.9.0.** Orca support is removed: roles run only as Claude Code subagents. Delete the `orca` key from `.orchestrator.json`, and `.orchestrator/roles/` if it exists.
-
 ## License
 
 MIT. See [`LICENSE`](LICENSE). Written by Sydney and Claude (Claude Code).

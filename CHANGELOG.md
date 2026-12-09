@@ -39,13 +39,9 @@ Rules move from prose into code. An audit classified every claim in the skills, 
 - Guard: read-only roles are also blocked from installing with pip, uv, cargo, brew, winget, choco, scoop, gem and go. `hooks/check-guard.mjs` has 523 cases.
 - `stories.mjs`: new errors for a repeated criterion ID, a `status:` key in a story, more than one marker on a criterion, a missing title, and a decision with no id or an id that is not `DEC-NNN`. New warnings for an unknown decision status and a file name that is not lowercase after the ID. New labels `decisionOpen` and `text.decisionStatuses`; a project that translated `decisionClosed` but not `decisionOpen` gets no status warnings. `stories.test.mjs` has 18 tests.
 - Text fixed where it contradicted the code: `harness.md` said the guard asks before a session switches the main checkout or writes in another session's worktree (it blocks both), and that a builder's Stop restores files (it refuses the stop). The stories skill listed "missing test" as an error (it is a warning) and left out ten real errors: it now points at the validator's output. `roles.md` now says to set `readOnly` for a read-only project role.
+- Text removed because code does it: the guard's "Enforced by code" list in `harness.md`, the session-claim details in §1.1, and the dated incident paragraph about brief lines.
 - The guard-maintenance rules move from `harness.md`, which every project session loads, to this repository's `CLAUDE.md`.
 - New `scripts/check-docs.mjs` lints the agent-facing text: each named plugin file exists, each script flag exists in the script, each `.orchestrator.json` key is read by code, frontmatter names match files, and the version matches this file. `scripts/check-all.mjs` runs every check; GitHub Actions runs it on Linux, Windows and macOS.
-
-## 0.19.0 — 2026-12-04
-
-
-- `--dry-run` also prints how many pieces bring a description and links. On a real project: 47 pieces, 47 with a description, 26 with links (63 links).
 
 ## 0.18.0 — 2026-11-30
 
@@ -81,15 +77,6 @@ Every session orchestrates, wherever it was opened. The human works in Orca with
 - `watch-pr.mjs` keeps one watcher per PR across sessions. A second one exits with `watched-elsewhere`.
 - The skill (§1.1 **Other sessions**, §6.3) creates every block's worktree under the main checkout's `.claude/worktrees/`, from any session. A session opened in a linked worktree on its own branch works there.
 - `hooks/check-guard.mjs` has 316 cases: the worker cases now expect an orchestrator, and new cases cover claims, the role exemption, release and session end.
-
-## 0.15.0 — 2026-11-26
-
-A board can show each story's design phase instead of its test status. A project needs it where `ready/` (accepted) and `lock/` (screen approved) are what mark progress, and the project itself changes nothing.
-
-
-## 0.14.0 — 2026-11-26
-
-
 
 ## 0.13.2 — 2026-11-26
 

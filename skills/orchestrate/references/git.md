@@ -14,7 +14,7 @@
 
 ## Merging into the main branch
 
-- Merge accepted work into a protected branch once per block, at the close, not per story: small things ride along instead of each asking the human. In a project without pull requests, merge it yourself with `git merge --no-ff`. The guard makes Claude Code ask the human to confirm it, and so for every `gh pr merge`; that prompt is their consent. Run the command and let them approve it. Never hand the command back to the human to type.
+- Merge accepted work into a protected branch once per block, at the close, not per story: small things ride along instead of each asking the human. In a project without pull requests, merge it yourself with `git merge --no-ff`. The guard makes Claude Code ask the human to confirm it, and so for every `gh pr merge`; that prompt is their consent. Run the command and let them approve it. Never hand the command back to the human to type. (the human typed every merge into main, even the smallest.)
 - Merge earlier only when the human asks, or when someone else needs the work now.
 
 ## Pull requests

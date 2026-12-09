@@ -43,7 +43,7 @@ execFileSync("git", ["update-ref", "refs/remotes/origin/pr-branch", "HEAD"], { c
 dirs.linkedTests = repo("linkedtests");
 { const d = dirs.linkedTests; mkdirSync(path.join(d, "real"), { recursive: true }); execFileSync("git", ["mv", "tests", "real/tests"], { cwd: d, stdio: "ignore" });
   try { symlinkSync(path.join("real", "tests"), path.join(d, "tests")); dirs.linkedTestsOk = true; } catch { dirs.linkedTestsOk = false; } }
-// Per-role paths and branches (0.18.0), shaped like a project's roles: one repository on explora/x, one on story/x.
+// Per-role paths and branches (0.18.0): one repository on explora/x, one on story/x.
 const ROLES = { git: { protectedBranches: ["main"] }, storiesDir: "producto", procedure: ".claude/skills/proj/SKILL.md", roles: {
   designer: { readOnly: false, branches: ["explora/"], mayEditOnly: ["src/", "public/", "producto/pantallas/"], mayNotEdit: ["*.test.ts", "*.test.tsx"] },
   "design-system": { readOnly: false, mayEditOnly: ["src/theme.css", "src/components/", "canvas/specimen/", "scripts/token-exceptions.json"], mayNotEdit: ["*.test.ts", "*.test.tsx"], verifyOnStop: true },
@@ -377,7 +377,7 @@ const cases = [
   ["main","rm tests/{a,x/y}.test.js is blocked","rm tests/{a,x/y}.test.js","",2,"locked"],
   ["main","rm tests/{a,{b,c}}.test.js is blocked","rm tests/{a,{b,c}}.test.js","",2,"locked"],
   ["main","rm tests/\\a.test.js is blocked","rm tests/\\a.test.js","",2,"locked"],
-  // 0.18.0: per-role paths and branches (.orchestrator.json → roles.<name>), ported from a project's fork.
+  // 0.18.0: per-role paths and branches (.orchestrator.json → roles.<name>).
   ["roles","designer: writes a screen on explora/","src/components/welcome/a.tsx","designer",0,"","Write"],
   ["roles","designer with a plugin prefix: writes a screen","src/a.tsx","x:designer",0,"","Write"],
   ["roles","designer: saves a capture","producto/pantallas/X/a-360.png","designer",0,"","Write"],
@@ -412,7 +412,7 @@ const cases = [
   ["rolesStory","designer: cannot commit off its branches","git commit -m x","designer",2,"commits only on"],
   ["rolesStory","designer: a variable in a fixed folder off its branches is blocked","echo x > src/$X.tsx","designer",2,"works only on"],
   ["rolesStory","design-system: writes a token","src/theme.css","design-system",0,"","Write"],
-  ["rolesStory","design-system: writes a component","src/components/a project/a.tsx","design-system",0,"","Write"],
+  ["rolesStory","design-system: writes a component","src/components/app/a.tsx","design-system",0,"","Write"],
   ["rolesStory","design-system: writes specimens","canvas/specimen/a.tsx","design-system",0,"","Write"],
   ["rolesStory","design-system: cannot write logic","src/data/a.ts","design-system",2,"does not edit","Write"],
   ["rolesStory","builder: writes logic","src/data/a.ts","builder",0,"","Write"],
@@ -670,7 +670,7 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   expect("session start without procedure names none", { ...plainStart, stdout: plainStart.stdout.includes("project's procedure") ? '"ask"' : plainStart.stdout }, 0);
 }
 // The machine's limits (capacity.mjs): launches past the cap are blocked, a clean stop frees a place, the stop checks
-// take a slot and get the worker cap. (a project, 2026-12-05.)
+// take a slot and get the worker cap.
 {
   const d = repo("story/cap", { git: { protectedBranches: ["main"] }, verify: { onBuilderStop: ["node -e \"process.exit(process.env.VITEST_MAX_WORKERS === '1' ? 0 : 3)\""] } }, "capacity");
   let rtn = 0, dir = "";

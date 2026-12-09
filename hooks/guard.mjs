@@ -68,7 +68,7 @@ const configReadOnly = config.roles?.[agentType.replace(/^.*:/, "")]?.readOnly;
 const readOnlyRole = typeof configReadOnly === "boolean" ? configReadOnly
   : ["reviewer", "researcher", "designer"].some(isRole);
 // .orchestrator.json → roles.<name>: the paths and branches a role is held to (mayEditOnly, mayNotEdit, branches),
-// and whether its stop runs the fast checks (verifyOnStop). The main session has none. (0.18.0, from a project's fork.)
+// and whether its stop runs the fast checks (verifyOnStop). The main session has none. (0.18.0.)
 const roleName = agentType.replace(/^.*:/, "");
 const roleEntry = inSubagent ? config.roles?.[roleName] : undefined;
 const roleRules = roleEntry && ["mayEditOnly", "mayNotEdit", "branches"].some((k) => roleEntry[k]) ? roleEntry : null;
@@ -257,13 +257,14 @@ if (input.hook_event_name === "SessionStart") {
       { cwd: root, stdio: ["ignore", "pipe", "ignore"], timeout: 8000 }).toString().trim();
   } catch {}
   // Every session orchestrates, wherever it was opened. They share one ledger outside every branch and claim
-  // the worktrees they work in.
+  // the worktrees they work in. (Three sessions once acted on one folder, and the
+  // human wants every tab, in any worktree, to orchestrate.)
   const main = mainCheckout(cwd);
   const inLinked = Boolean(main && !isMainCheckout(cwd));
   let unset = "";
   if (inLinked) {
     // A worktree opened by hand (an Orca tab) skipped the project's setup: say so first.
-    //
+    // (A designer in such a worktree reached for the main checkout's node_modules.)
     try {
       const mc = JSON.parse(stripBom(readFileSync(path.join(main, `${STATE}.json`), "utf8")));
       const gitDir = path.resolve(cwd, execFileSync("git", ["rev-parse", "--git-dir"], { cwd, stdio: ["ignore", "pipe", "ignore"] }).toString().trim());
@@ -331,7 +332,7 @@ if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.t
   const projectAgent = !m && Boolean(type) && !/[\\/]/.test(type) && bases.some((b) => existsSync(path.join(b, ".claude", "agents", `${type}.md`)));
   const isRoleAgent = Boolean(type) && ((m ? m[1] === "orchestrator" : projectAgent) || Object.hasOwn(config.roles ?? {}, role));
   // Every launch, a built-in agent's too, counts against this machine's limits (capacity.mjs). A resumed agent
-  // (SendMessage) is no launch.
+  // (SendMessage) is no launch. (7 builders and 3 reviewers once ran at once.)
   const roleReadOnly = typeof config.roles?.[role]?.readOnly === "boolean" ? config.roles[role].readOnly
     : isRoleAgent && ["reviewer", "researcher", "designer"].includes(role);
   const kind = kindOf(type || "general-purpose", roleReadOnly);
@@ -401,7 +402,7 @@ if (input.hook_event_name === "PreToolUse" && ["Edit", "Write", "MultiEdit", "No
 const SHELLISH = /(^|[\s\\/;&|()"'])(bash|sh|zsh|dash|ksh|fish|csh|tcsh|busybox|pwsh|powershell|cmd|eval|iex|invoke-expression|source|xargs|ssh|python[0-9.]*|py|node|perl|ruby|deno|bun|php|osascript)(\.exe)?(?![\w.-])/i;
 // Programs whose quoted arguments are text, never run: searches, and gh's pull requests, issues and releases.
 // echo and printf are not on the list: their output is the text itself. A false block beats a bypass.
-//
+// (`rg "git push --force" docs` and a gh pull-request body were blocked as a force push.)
 const TEXT_ONLY = /^(rg|grep|egrep|fgrep|ugrep|gh|select-string|sls|findstr)(\.exe)?$/i;
 // What can run a search's text later on the same line: $_ (the last argument), a function that takes a
 // search's name, a PATH or hash that points the name at a script, an alias.
@@ -508,7 +509,8 @@ function interpreterHeredocs(line) {
 }
 // Heredocs that only write text: `cat > f <<E` or `tee f <<E`, with no pipe after it. Their body is data
 // (HTML with >, a script saved to run later), so it is checked for git only, never as writes: a script written
-// and run on one line still runs its git.
+// and run on one line still runs its git. (A measuring page written with cat was blocked
+// over the > in its HTML.)
 function splitDataHeredocs(line) {
   const bodies = [];
   const rest = line.replace(/^([^\n]*?)(?<!<)<<(?!<)-?[ \t]*(['"]?)(\w+)\2([^\n]*)\n([\s\S]*?)\n[ \t]*\3[ \t]*$/gm, (all, head, q, tag, after, body) => {
@@ -669,7 +671,7 @@ function checkGit(args) {
       // The orchestrator merges into a protected branch with the product owner's click on this prompt, never by
       // asking them to type the command. A fast-forward pull only brings the remote's commits, and --abort
       // undoes. Rebase, cherry-pick, am and revert write commits of their own there: blocked.
-      //
+      // (Otherwise the human types every merge into main, even the smallest.)
       const undoes = has(/^--(abort|quit)$/);
       if (restricted() || !["merge", "pull"].includes(sub)) block(`git ${sub} on ${b} is blocked. Merging into ${b} is the orchestrator's, with the product owner's confirmation.`);
       // A plain git pull --ff-only brings the branch's own upstream; one that names a source can bring any branch.
@@ -678,7 +680,8 @@ function checkGit(args) {
   }
   // The human's checkout stays on the protected branch: the human merges from it, and a session that moves it
   // makes their next merge land elsewhere. Blocks run in a worktree. Roles never switch it; the orchestrator
-  // is asked.
+  // is asked. (A session switched the main checkout to a feature branch and the human's
+  // merge into main fast-forwarded that branch instead.)
   const loose0 = () => rest.find((a) => !/^-/.test(a)) ?? "";
   const dd = rest.indexOf("--");
   const before = dd >= 0 ? rest.slice(0, dd) : rest;
@@ -1187,7 +1190,7 @@ if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop"
   const deadline = Date.now() + 1000 * 1000; // Stay inside the hook timeout in hooks.json.
   const checks = config.verify?.onBuilderStop ?? [];
   // The checks wait for a free slot on this machine, and the test runner gets the worker cap (capacity.mjs).
-  //
+  // (Up to 9 suites at once made timing tests fail.)
   const cap = capacity();
   if (checks.length && !acquireSlot(cap.heavyChecks, deadline - 120e3)) block(`other agents' checks held this machine's ${cap.heavyChecks} check slot${cap.heavyChecks === 1 ? "" : "s"} too long. Report the unchecked commands as ⚠️.`);
   const env = checkEnv(cap);

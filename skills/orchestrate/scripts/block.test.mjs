@@ -17,9 +17,9 @@ test("quotes the prompt once", () => assert.equal(claudeCommand("auto", "Hola, b
 test("finds the main checkout's identity, whatever the slashes and case", () => {
   const result = { worktrees: [
     { isMainWorktree: false, path: "C:/x/child", identity: { key: "wt2:local:child" } },
-    { isMainWorktree: true, path: "C:/Users/S/a project", identity: { key: "wt2:local:main" } },
+    { isMainWorktree: true, path: "C:/Users/S/project", identity: { key: "wt2:local:main" } },
   ] };
-  assert.equal(mainSelector(result, "c:\\Users\\S\\a project"), "identity:wt2:local:main");
+  assert.equal(mainSelector(result, "c:\\Users\\S\\project"), "identity:wt2:local:main");
   assert.equal(mainSelector(result, "C:/other"), null);
   assert.equal(mainSelector({}, "C:/x"), null);
 });

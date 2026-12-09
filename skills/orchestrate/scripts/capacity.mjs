@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // orchestrator capacity. How much work this machine takes at once, in proportion to its memory. Nothing is set per
 // project or per machine: every number comes from the RAM the machine has and the RAM free right now.
-//
+// (7 builders, 3 reviewers and up to 9 test suites at once slowed the machine, made timing tests
+// fail and spent the account's weekly limit.)
 //
 // The guard uses it three ways:
 //   - It caps the agents alive at once: `writers` that change files, `readers` that only judge or read. It counts

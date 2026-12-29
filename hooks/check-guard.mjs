@@ -726,6 +726,7 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   expect("workflow: lanes within the limit pass", send(flow({ lanes: 3, readers: 2 }), "", "", "16,12"), 0);
   expect("workflow: lanes past the limit are blocked", send(flow({ lanes: 4, readers: 2 }), "", "", "16,12"), 2, "lanes: 3");
   expect("workflow: arguments as a string are read too", send(flow('{"lanes":9}'), "", "", "16,12"), 2, "lanes: 3");
+  expect("workflow: the audit is held to the readers", send(flow({ readers: 5 }, "orchestrator:audit-block"), "", "", "16,12"), 2, "readers: 2");
   expect("workflow: another workflow passes untouched", send(flow({ lanes: 9 }, "deep-research"), "", "", "16,12"), 0);
 }
 rmSync(base, { recursive: true, force: true });

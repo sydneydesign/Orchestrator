@@ -26,16 +26,15 @@ Call the Workflow tool with `name: "orchestrator:build-stories"` and these `args
   "parallel": false,
   "lanes": 1,
   "readers": 1,
-  "smells": "<absolute path of the orchestrate skill's references/ai-smells.md>",
   "stories": [
-    { "id": "ACC-002", "file": "product/stories/account/ACC-002-reset-password.md", "review": true, "ui": true, "copy": false, "notes": "<what the repository does not say>" }
+    { "id": "ACC-002", "file": "product/stories/account/ACC-002-reset-password.md", "review": true, "risk": true, "notes": "<what the repository does not say>" }
   ]
 }
 ```
 
 - `lanes`: `writers` in parallel. `readers`: as printed. The guard refuses more.
-- `review`: true with more than 4 criteria or a risk tag. The script adds the reviewer by itself when the builder names a risk.
-- `ui` only when `.orchestrator.json` has `design`, and the story changes what a person sees. `copy` only when it has `copy`.
+- `review`: true with more than 4 criteria: one judge.
+- `risk`: true with a risk tag. Two judges look from different sides, and another agent tries to refute what they find. The script does the same when the builder names a risk itself.
 - In sequence, touch nothing in this worktree until the run ends.
 
 ## After
@@ -44,5 +43,6 @@ The result has one entry per story. Trust its commits, not its claims.
 
 1. `BLOCKED`, `FAILED` or `NOT_STARTED`: read `concerns` or `reason`. Solve it, or take it to the human. Never start the same run again unchanged.
 2. In parallel, merge each story's `commit` into this branch, one by one, and run `verify.onBuilderStop` after each. Remove its worktree when its commit is in.
-3. `open` holds findings the one fix did not solve: decide each one, fix it yourself, or ask. `product` goes to the human. `minor` goes in the ledger. `unverified` goes in the list of what nobody checked. `reviewed: false` is not an approval: it says that nobody else looked.
-4. Lock the `testFiles`, set the markers and close, as the `orchestrator:orchestrate` skill says.
+3. `open` holds findings the one fix did not solve: decide each one, fix it yourself, or ask. `product` goes to the human. `minor` goes in the ledger. `unverified` goes in the list of what nobody checked. Read `refuted` once: put back what was refuted wrongly. `reviewed: false` is not an approval: it says that nobody else looked.
+4. Run the `orchestrator:audit` skill on the joined work.
+5. Lock the `testFiles`, set the markers and close, as the `orchestrator:orchestrate` skill says.

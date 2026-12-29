@@ -5,7 +5,8 @@ A Claude Code plugin for product work with agents. User stories define "done", y
 ## What it does
 
 - **Separates author and judge.** A fresh reviewer judges risky or large changes against the story. Small ones need only their tests.
-- **Builds several stories in one run.** A script holds the plan: build test-first, review, fix once, check the fix.
+- **Builds several stories in one run.** A script holds the plan: build test-first, review, try to refute the findings, fix once, check the fix.
+- **Audits the joined work.** Judges look at how the stories fit together, the real screens against the design, and the texts against the copy document.
 - **Asks for evidence.** Each acceptance criterion carries a marker: a passing test, a dated manual check, or `[unverified]`. A validator computes the story's status from them.
 - **Locks acceptance tests.** Tests come first. Once they pass and are locked, the guard stops agents from changing them.
 - **Enforces git and role rules in code.** The guard blocks force pushes, commits on protected branches and writes from read-only roles. It asks you before a merge.
@@ -21,8 +22,9 @@ flowchart LR
     H[You] <--> S[Your session]
     S -->|a few stories| C[Code and tests]
     S -->|many, or in parallel| W[build-stories workflow]
-    W --> B[builder] --> R[reviewer] -->|one fix| B
+    W --> B[builder] --> R[judges] -->|one fix| B
     B --> C
+    C --> A[audit-block workflow] --> S
     G{{Guard hook}} -.checks every tool call.-> S
     G -.-> W
 ```
@@ -64,7 +66,7 @@ Use **project** or **user** scope: local scope does not reach the worktrees that
 | `builder` | Implements one story, test-first, until the checks pass | Code and tests |
 | `reviewer` | Judges a change against its story, then its code | Nothing |
 | `designer` | Compares the built UI with the design source. Needs `design` in `.orchestrator.json` | Nothing |
-| `copywriter` | Writes and reviews user-facing text. Needs `copy` in `.orchestrator.json` | The copy document |
+| `copywriter` | Judges user-facing texts against the copy document. Needs `copy` in `.orchestrator.json` | Nothing |
 
 Projects can add their own roles in `.claude/agents/`, following `skills/orchestrate/references/role-template.md`.
 
@@ -79,7 +81,7 @@ Runs on macOS, Linux and Windows (Bash or PowerShell).
 ## Documentation
 
 - How a session works: `skills/orchestrate/SKILL.md`
-- The build workflow: `skills/build/SKILL.md` and `workflows/build-stories.js`
+- The workflows: `skills/build/SKILL.md`, `skills/audit/SKILL.md` and `workflows/`
 - Story format and markers: `skills/stories/SKILL.md`
 - What the guard checks: the cases in `hooks/check-guard.mjs`
 - [Changelog](CHANGELOG.md)

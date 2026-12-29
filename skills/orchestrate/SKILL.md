@@ -28,6 +28,8 @@ The main checkout stays on the main branch. Each topic gets a branch and a workt
 | A fix, one story, or a few small ones, one after another | You build them, test first |
 | A change that touches a risk tag, or a story with more than 4 criteria | You build it, then one fresh `orchestrator:reviewer` judges the commit. Fix once what is Critical or Important |
 | Stories that can run in parallel, or more of them than you can build with care in one go | The `orchestrator:build` skill: a workflow builds, reviews and fixes them |
+| A block that is built and joined | The `orchestrator:audit` skill: judges look at how the stories fit, the real screens and the texts |
+| One story that changes a screen or its texts | You build it and look at it. `orchestrator:designer` or `orchestrator:copywriter` judges it when the project names `design` or `copy` |
 | A question that needs a lot of reading | An Explore agent, or several when the questions are independent |
 | Trying out a look or a flow with the human | You edit on `explore/<topic>` while they watch: no tests, no review. When they keep it, write its stories and tests once and delete the variants they dropped |
 

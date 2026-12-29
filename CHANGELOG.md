@@ -4,14 +4,15 @@
 
 The session does the work, and a script coordinates agents only when that pays. Claude Code now has dynamic workflows, and its guidance is that handing a task to an agent does not improve the answer: a fresh judge and parallel work do.
 
-- New workflow `build-stories` and skill `/orchestrator:build`: build test-first, review, one fix, one check of the fix. In sequence on one branch, or in parallel worktrees. A story that blocks stops the ones after it in sequence. `workflows/build-stories.test.mjs` runs the script with stand-in agents.
+- New workflow `build-stories` and skill `/orchestrator:build`: build test-first, review, one fix, one check of the fix. In sequence on one branch, or in parallel worktrees. A story that blocks stops the ones after it in sequence. `workflows/workflows.test.mjs` runs the scripts with stand-in agents.
 - The session builds a few small stories itself. The workflow is for stories that can run in parallel, or for more than one session builds with care: on two small stories it cost the same and missed two protections.
-- A reviewer joins for a risk tag, more than 4 criteria, or a risk the builder names. Before, every story had one.
+- A reviewer joins for more than 4 criteria. A risk tag, or a risk the builder names, brings two judges with different views, and another agent tries to refute their serious findings before anyone fixes them. Before, every story had one reviewer.
+- New workflow `audit-block` and skill `/orchestrator:audit`: judges look at the joined block. How the stories fit together, the real screens on one running server, and the texts. It drops repeats and refuted findings, and changes nothing.
 - Builder, reviewer and session ask how a behaviour fails or gets misused, not only what the criteria say.
 - `orchestrate` says how a session works, not how to run a team: about 6 KB to load, from about 30 KB. The brief template, the report files, the two profiles and the naming rules are gone.
-- Roles are shorter. `researcher` is gone: Claude Code's Explore agent does that work. `reviewer` and `designer` have no Write tool.
+- Roles are shorter. `researcher` is gone: Claude Code's Explore agent does that work. `reviewer`, `designer` and `copywriter` cannot edit files: the session writes the copy document itself. A project that wants its own writing copywriter adds the role.
 - Guard: a workflow agent delivers through `StructuredOutput`, and Claude Code then lets it end even when a stop hook blocks (seen on 2026-12-29 with Claude Code 2.1.358). The stop checks now run on that call: `DONE` with a red check, or with a commit that is not HEAD, is sent back.
-- Guard: `build-stories` is held to the machine's limits through its `lanes` and `readers`. Workflows start agents past the Agent tool, so other workflows are not limited.
+- Guard: both workflows are held to the machine's limits through their `lanes` and `readers`. Workflows start agents past the Agent tool, so other workflows are not limited.
 - Guard: a read-only role may run `git archive` to stdout. Two reviewers on 2026-12-29 could not unpack the commit they judged, so they ran no probe.
 - Guard: launching a role no longer needs a brief file or a fixed name.
 - `.orchestrator.json` keeps its format. A project role that relied on a brief file still works.

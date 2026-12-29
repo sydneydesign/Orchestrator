@@ -69,7 +69,7 @@ const isRole = (r) => new RegExp(`(^|:)${r}$`).test(agentType);
 // held by its own tools list.
 const configReadOnly = config.roles?.[agentType.replace(/^.*:/, "")]?.readOnly;
 const readOnlyRole = typeof configReadOnly === "boolean" ? configReadOnly
-  : ["reviewer", "researcher", "designer"].some(isRole);
+  : ["reviewer", "researcher", "designer", "copywriter"].some(isRole);
 // .orchestrator.json → roles.<name>: the paths and branches a role is held to (mayEditOnly, mayNotEdit, branches),
 // and whether its stop runs the fast checks (verifyOnStop). The main session has none. (0.18.0.)
 const roleName = agentType.replace(/^.*:/, "");
@@ -336,7 +336,7 @@ if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.t
   const projectAgent = !m && Boolean(type) && !/[\\/]/.test(type) && bases.some((b) => existsSync(path.join(b, ".claude", "agents", `${type}.md`)));
   const isRoleAgent = Boolean(type) && ((m ? m[1] === "orchestrator" : projectAgent) || Object.hasOwn(config.roles ?? {}, role));
   const roleReadOnly = typeof config.roles?.[role]?.readOnly === "boolean" ? config.roles[role].readOnly
-    : isRoleAgent && ["reviewer", "researcher", "designer"].includes(role);
+    : isRoleAgent && ["reviewer", "researcher", "designer", "copywriter"].includes(role);
   const kind = kindOf(type || "general-purpose", roleReadOnly);
   const cap = capacity(), running = liveCounts()[kind], limit = kind === "writer" ? cap.writers : cap.readers;
   if (running >= limit) block(`${running} ${kind === "writer" ? "writing" : "reading"} agents already run on this machine, and its limit is ${limit}. ${describe(cap)} Wait for one to report, then launch. An agent that ended without a report (TaskStop, a crash) still counts for up to 30 minutes: \`node "${CAPACITY}" list\` shows them, and \`node "${CAPACITY}" forget <agent id>\` drops one.`);
@@ -344,9 +344,9 @@ if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.t
   process.exit(0);
 }
 
-// A workflow starts its agents itself, past the check above: the plugin's own one takes its limits as arguments.
+// A workflow starts its agents itself, past the check above: the plugin's own ones take their limits as arguments.
 if (input.hook_event_name === "PreToolUse" && input.tool_name === "Workflow") {
-  if (/(^|:)build-stories$/.test(String(input.tool_input?.name ?? ""))) {
+  if (/(^|:)(build-stories|audit-block)$/.test(String(input.tool_input?.name ?? ""))) {
     let a = input.tool_input?.args;
     if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = null; } }
     const cap = capacity();

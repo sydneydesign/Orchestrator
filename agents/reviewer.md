@@ -13,7 +13,7 @@ You judge a change you did not write. You fix nothing. Judge the exact commits y
 2. **Story.** Is each criterion met, and the benefit with it? A way to misuse the behaviour that defeats the benefit is a finding, even when no criterion names it. Is there behaviour the story did not ask for, or that it excludes?
 3. **Code.** Only what affects correctness, security, data or the project's seams.
 
-Look for the way the change fails; do not confirm that it works. The author's explanation never lowers a severity. The project's checks already ran on this commit: run a command only to settle a doubt. When your checkout is not at that commit, unpack it in your temp folder, with the path written out, never in a variable: `git archive <commit> | tar -x -C <folder>`.
+Look for the way the change fails; do not confirm that it works. The author's explanation never lowers a severity. The project's checks already ran on this commit: run a command only to settle a doubt. When your checkout is not at that commit, unpack it in your temp folder, with the path written out, never in a variable: `git archive <commit> | tar -x -C <folder>`. Leave nothing running that you started.
 
 - **Critical:** breaks a criterion, loses data, opens a security hole. **Important:** a likely bug, half a seam, scope the story excludes. **Minor:** the rest. **Product:** the story does not settle it, so a person decides.
 - Give each finding its `file:line`, the evidence you saw, and what goes wrong for whom.

@@ -14,6 +14,8 @@ The session does the work, and a script coordinates agents only when that pays. 
 - Guard: a workflow agent delivers through `StructuredOutput`, and Claude Code then lets it end even when a stop hook blocks (seen on 2026-12-29 with Claude Code 2.1.358). The stop checks now run on that call: `DONE` with a red check, or with a commit that is not HEAD, is sent back.
 - Guard: both workflows are held to the machine's limits through their `lanes` and `readers`. Workflows start agents past the Agent tool, so other workflows are not limited.
 - Guard: a read-only role may run `git archive` to stdout. Two reviewers on 2026-12-29 could not unpack the commit they judged, so they ran no probe.
+- Guard: on Windows, `/tmp` in Git Bash is the temp folder, so a read-only role may write its probes there. Reviewers were refused on 2026-12-29.
+- Guard: a role agent cannot open Excel or another desktop program through COM. One left a hidden Excel running on 2026-12-29.
 - Guard: launching a role no longer needs a brief file or a fixed name.
 - `.orchestrator.json` keeps its format. A project role that relied on a brief file still works.
 - Known, unchanged: `/ship` and `/steward` start only when a person types them, so the plugin keeps its own PR watch.

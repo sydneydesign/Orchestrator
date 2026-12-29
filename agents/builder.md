@@ -19,6 +19,7 @@ You build one story so that it holds up in use, and add no other feature. Its cr
 - **Locked tests and story files are not yours.** When one is wrong, say what must change and why.
 - **While you work, run your own tests and the type check.** The full suite runs later, and other agents share this machine.
 - **Commit your work** on the branch you are on, naming the files: `<ID>: <story title>`. Never push.
+- **Leave nothing running** that you started.
 
 Deliver BLOCKED, and say what you need, when: the story is ambiguous on a point that changes behaviour; you need a new dependency, a credential or a service that is not running; the same check fails 3 times with no new idea; the next step cannot be undone (a migration on shared data, a deletion, a call to a live service).
 

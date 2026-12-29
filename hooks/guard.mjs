@@ -992,6 +992,7 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
     const failed = readBreaker().failures?.[runId]?.[cmd];
     if (failed?.times >= maxSameFailure) block(`\`${cmd.slice(0, 200)}\` failed ${failed.times} times in a row with the same output. Do not run it again: stop and report BLOCKED with that output and what you tried.`);
   }
+  if (inSubagent && /-ComObject\s+["']?\w+\.Application\b/i.test(String(input.tool_input?.command ?? ""))) block("role agents never open the person's desktop programs: one stays running unseen. Say what a person must check there.");
   // Releasing a worktree hands another session's folder to this one: the human's call.
   if (/sessions\.mjs["']?\s+release\b/.test(String(input.tool_input?.command ?? ""))) {
     if (inSubagent) block("role agents never release a session's worktree. Report it to the orchestrator.");
@@ -1012,7 +1013,9 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
   // ~ is HOME: the line's own when it sets one (unresolved if the guard cannot tell its value).
   const expand = (t) => t.replace(/^~(?=[\\/]|$)/, () => "HOME" in vars ? vars.HOME ?? "$HOME" : os.homedir())
     .replace(/\$(?:env:)?(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/g, (m, a, b) => lookup(a ?? b) ?? m)
-    .replace(/\x01/g, "$");
+    .replace(/\x01/g, "$")
+    // Git Bash mounts the temp folder at /tmp.
+    .replace(/^\/tmp(?=\/|$)/, (m) => WIN && input.tool_name === "Bash" ? os.tmpdir() : m);
   const ASSIGN = /^(?:\$env:)?([A-Za-z_]\w*)=(.*)$/s;
   const line = String(input.tool_input?.command ?? "");
   // A name assigned inside $(...), a backtick, a subshell or a pipeline segment: the shell drops that value

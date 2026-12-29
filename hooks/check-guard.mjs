@@ -484,6 +484,12 @@ const cases = [
   ["story/x","reviewer: lists lock tags","git tag -l 'lock/*'","orchestrator:reviewer",0,""],
   ["story/x","reviewer: unpacks a commit in its temp folder and probes it there","mkdir -p {T}/probe && git archive HEAD | tar -x -C {T}/probe && cd {T}/probe && node --test","orchestrator:reviewer",0,""],
   ["story/x","reviewer: writes its probe there","cd {T} && cat > probe.mjs <<'E'\nx\nE","orchestrator:reviewer",0,""],
+  ["story/x","reviewer: Excel through COM is blocked","$x = New-Object -ComObject Excel.Application; $x.Visible = $false","orchestrator:reviewer",2,"desktop programs","PowerShell"],
+  ["story/x","builder: Excel through COM is blocked too","$x=New-Object -ComObject 'Excel.Application'","orchestrator:builder",2,"desktop programs","PowerShell"],
+  ...(process.platform === "win32" ? [
+    ["story/x","reviewer: /tmp in Git Bash is the temp folder","mkdir -p /tmp/probe && cat > /tmp/probe/a.mjs <<'E'\nx\nE","orchestrator:reviewer",0,""],
+    ["story/x","reviewer: a path that climbs out of /tmp is blocked","echo x > /tmp/../../../../x.txt","orchestrator:reviewer",2,"read-only"],
+  ] : []),
   ["story/x","reviewer: cannot write with archive -o","git archive -o src/x.tar HEAD","orchestrator:reviewer",2,"read-only"],
   ["story/x","reviewer: cannot write with archive --output","git archive --output src/x.tar HEAD","orchestrator:reviewer",2,"read-only"],
   ["story/x","reviewer: lists worktrees","git worktree list","orchestrator:reviewer",0,""],

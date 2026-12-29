@@ -30,7 +30,7 @@ const guide = smells ? ` Guide to generated-looking UI and copy: ${smells}.` : '
 const open = screens.length ? ` Screens: ${screens.map((s) => `${s.name} ${s.url}`).join('; ')}. Widths: ${widths.join(', ')} px. How to open them: ${browser} Save captures in your temp folder.` : ''
 const views = [
   ['fit', 'reviewer', `${work} Each story was judged alone. Judge only what appears when they are together: data one writes and another reads, a rule applied in one place and not in its twin, two ways to do one thing, a total that goes stale.`],
-  ...(screens.length ? [['screens', 'designer', `${work}${open}${guide}`]] : []),
+  ...(screens.length ? [['screens', 'designer', `${work}${open}${guide}${copy ? ' Another judge checks the texts: leave the wording to them.' : ''}`]] : []),
   ...(copy ? [['texts', 'copywriter', `${work}${open}${guide}`]] : []),
 ]
 

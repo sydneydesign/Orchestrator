@@ -25,15 +25,15 @@ Never commit screenshots to the story branch. The merge carries them into the ma
 
 Write both in the project's language. Write the body to `.orchestrator/work/<ID>/pr.md`.
 
-**Title:** the story ID, then what a person notices, in plain words: «TAB-018: la descripción a medias se guarda al irse». A block PR names each of its stories.
+**Title:** the story ID, then what a person notices, in plain words: «ACC-002: a half-written form is kept when you leave». A block PR names each of its stories.
 
 **Body**, in this order:
 
 1. What a person notices first, in one or two sentences. Then one bullet per behaviour change.
-2. The screenshots, each under a bold label with moment, source and width: **Before (production, 1626 px)**, **After (1626 px)**, **After (phone, 390 px)**. Show a phone shot at its real width: `<img width="390" alt="…" src="…">`.
+2. The screenshots, each under a bold label with moment, source and width: **Before (production, 1440 px)**, **After (1440 px)**, **After (phone, 390 px)**. Show a phone shot at its real width: `<img width="390" alt="…" src="…">`.
 3. Technical pointers, short: criteria added or changed, a choice a reviewer would question and its reason, the files that matter, a migration and when to apply it.
 4. Evidence, honest:
-   - Who checked what, and how: «checked by Claude in the browser at 1626 and 390 px, not by a person». A person's check names the person and the date.
+   - Who checked what, and how: «checked by Claude in the browser at 1440 and 390 px, not by a person». A person's check names the person and the date.
    - What nobody could check, and why.
    - Each story's criteria: the output of `node <storiesDir>/stories.mjs --pr <ID> --link https://<host>/<owner>/<repo>/blob/<head commit>`. A relative story link breaks in a PR body. Check that the link in the output starts with `https://`: a project's copy of `stories.mjs` older than this option ignores `--link` without a word. Copy it again from the plugin's `skills/install/assets/` if it does not.
    - The verification commands that passed.

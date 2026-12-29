@@ -30,6 +30,9 @@ function block(reason) {
 // so a blocked command never reaches the prompt.
 let confirmReason = null;
 const confirm = (reason) => { confirmReason ??= `orchestrator: ${reason}`; };
+// A command the guard cannot read. It goes back to the agent to be written out, after every other check, and never to the human.
+let rewriteReason = null;
+const rewrite = (reason) => { rewriteReason ??= reason; };
 
 function toplevel(dir) {
   let d = path.resolve(dir);
@@ -584,7 +587,8 @@ function checkGh(args) {
     if (unknown || !reads) block("role agents only read GitHub. Report what to post, and the orchestrator posts it.");
     return;
   }
-  if (unknown) confirm("the gh command is in a shell variable the guard cannot read. Confirm it does not merge or approve.");
+  // What the guard cannot read, the agent rewrites. The human is asked only about an action, never about a command's spelling.
+  if (unknown) rewrite("the gh command is in a shell variable the guard cannot read. Write the gh command out in full and run it again.");
   // An alias (gh pm = pr merge) or an extension hides what it runs.
   if (area === "alias" && /^(set|import)$/.test(verb)) confirm("a gh alias can hide a merge or an approval behind a new name. Confirm what it runs.");
   if (area && !api && !GH_AREAS.test(area)) confirm(`gh ${area} is not one of gh's own commands: an alias or an extension. Confirm it does not merge or approve.`);
@@ -927,9 +931,9 @@ function unresolvedPathOnce(p, dir, base, removes, resolve) {
     const re = new RegExp(`^${lead}${rest}${removes ? "(/.*)?" : ""}$`, FOLD ? "i" : "");
     hit = guarded.find((g) => re.test(g)) ?? (isRole("builder") && storiesRel && (relPrefix === null || storiesRel.startsWith(relPrefix)) ? storiesRel : null);
     // A role with mayEditOnly and no fixed folder: the variable could hold any path outside its own.
-    if (!hit && relDir === null && roleRules?.mayEditOnly) { confirm(`\`${p}\` holds a shell variable the guard cannot resolve, and it could name a path outside ${agentType}'s own. Confirm it does not, or write the full path.`); return; }
+    if (!hit && relDir === null && roleRules?.mayEditOnly) { rewrite(`\`${p}\` holds a shell variable the guard cannot resolve, and it could name a path outside ${agentType}'s own. Write the full path and run it again.`); }
   }
-  if (hit) confirm(`\`${p}\` holds a shell variable the guard cannot resolve, and it could name ${hit}, which no agent changes. Confirm it does not, or write the full path.`);
+  if (hit) rewrite(`\`${p}\` holds a shell variable the guard cannot resolve, and it could name ${hit}, which no agent changes. Write the full path and run it again.`);
 }
 
 // ---------- The same failure in a row, inside one builder run
@@ -1079,10 +1083,10 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
     const args = tokens.slice(1).map(expand);
     // A script run inline (node -e, python -c, a heredoc) can call git in shapes the checks here cannot read:
     // execFileSync('git', [...]), a cd before it, a quote the parser pairs wrongly. When it both mentions git
-    // and starts a program, ask. A script that only edits text mentioning git (the common case) passes.
+    // and starts a program, send it back. A script that only edits text mentioning git (the common case) passes.
     if (INTERPRETERS.test(tokens[0])) {
       const script = tokens.some((t) => t.includes("<<")) ? interpreterHeredocs(line) : tokens.slice(1).join(" ").replace(/\x01/g, "$");
-      if (MENTIONS_GIT.test(script) && SPAWNS.test(script)) { if (inSubagent && /(^|[^\w-])gh(?![\w-])/.test(script)) block(`a role agent cannot run gh from a ${tokens[0]} script: role agents only read GitHub, through gh itself.`); confirm(`this ${tokens[0]} script mentions git or gh, and calls inside a script are not checked. Confirm it does not commit, push, merge or rewrite history.`); }
+      if (MENTIONS_GIT.test(script) && SPAWNS.test(script)) { if (inSubagent && /(^|[^\w-])gh(?![\w-])/.test(script)) block(`a role agent cannot run gh from a ${tokens[0]} script: role agents only read GitHub, through gh itself.`); rewrite(`this ${tokens[0]} script mentions git or gh, and calls inside a script are not checked. Run git and gh as commands of their own, outside the script.`); }
     }
     // Windows PowerShell 5 expands $1 and eats quotes inside an inline script (it deleted a story's
     // criteria), and its -Encoding utf8 writes a BOM (it broke lint and can break a story's frontmatter).
@@ -1140,6 +1144,7 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
       if (startsService(tokens)) block(`role agents never start a server or service (\`${tokens.join(" ").slice(0, 80)}\`). Use the server on your brief's Server: line; if it says none, report BLOCKED and name the server you need. The orchestrator starts shared services.`);
     }
   }
+  if (rewriteReason) block(rewriteReason);
   if (confirmReason) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse",
     permissionDecision: "ask", permissionDecisionReason: confirmReason } }));
   process.exit(0);

@@ -1,20 +1,23 @@
 # Orchestrator
 
-A Claude Code plugin for structured product work: one main session plans and decides, role agents build and review, user stories define "done", and a guard hook holds every agent to its contract.
+A Claude Code plugin for product work with agents. The main session plans, role agents build and review, user stories define "done", and a guard hook enforces the rules.
 
 ## What it does
 
-- **Separates author and judge.** A builder writes the code; a fresh reviewer, which never sees the builder's reasoning, judges the diff against the story.
-- **Makes "done" a matter of evidence.** Each acceptance criterion carries a marker (a passing test, a dated manual check, or `[unverified]`). A validator computes each story's status from the markers.
-- **Locks acceptance tests.** Tests are written first and locked once they pass; the guard stops any agent from changing them.
-- **Enforces git and role rules in code.** The guard blocks force pushes, commits on protected branches, writes from read-only roles and similar actions, and asks the human before merges.
-- **Asks the human only what a human must decide:** product calls, irreversible actions, what tests cannot prove, and final acceptance.
+- **Separates author and judge.** A builder writes the code. A fresh reviewer judges the diff against the story.
+- **Asks for evidence.** Each acceptance criterion carries a marker: a passing test, a dated manual check, or `[unverified]`. A validator computes the story's status from them.
+- **Locks acceptance tests.** The builder writes the tests first. Once they pass and are locked, the guard stops agents from changing them.
+- **Enforces git and role rules in code.** The guard blocks force pushes, commits on protected branches and writes from read-only roles. It asks you before a merge.
+- **Sizes parallel work to the machine.** The number of agents and heavy checks follows the available memory.
+- **Asks you only what a person must decide:** product calls, irreversible actions, what tests cannot prove, and final acceptance.
+
+The guard catches honest mistakes. It is not a sandbox.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    H[Human] <--> O[Orchestrator<br/>main session]
+    H[You] <--> O[Orchestrator<br/>main session]
     O --> B[builder]
     O --> R[reviewer]
     O --> X[researcher]
@@ -29,7 +32,11 @@ flowchart LR
     G -.-> C
 ```
 
-Every main session in a project with `.orchestrator.json` acts as an orchestrator. Role agents run as Claude Code subagents: each gets a written brief and returns a report file. Each story follows one flow: ready check, branch, tests first, implementation, one independent review, at most one fix round, then the human's acceptance. The plugin does nothing in a project without `.orchestrator.json`.
+Every main session in a project with `.orchestrator.json` is an orchestrator. Role agents run as Claude Code subagents: each gets a written brief and returns a report file.
+
+Each story follows one flow: ready check, branch, tests first, implementation, independent review, one fix round if needed, and your acceptance.
+
+The plugin does nothing in a project without `.orchestrator.json`.
 
 ## Install
 
@@ -47,11 +54,11 @@ claude plugin marketplace add sydneydesign/Orchestrator
 claude plugin install orchestrator@orchestrator-local --scope project
 ```
 
-Use **project** or **user** scope if stories run in parallel worktrees; local scope does not reach other folders. Restart Claude Code after installing.
+Use **project** or **user** scope: local scope does not reach the worktrees that stories run in. Restart Claude Code after you install.
 
 ## Quick start
 
-1. Run `/orchestrator:install` in your project. It measures the project (runs and times the verification commands), asks only what it cannot measure, and writes `.orchestrator.json`, the story folder with its validator, and a short `CLAUDE.md` block. It ends by verifying each piece on your machine.
+1. Run `/orchestrator:install` in your project. It runs your verification commands, asks what it cannot measure, and writes `.orchestrator.json`, the story folder and a short `CLAUDE.md` block. Then it checks that each piece works.
 2. Talk to the main session in plain language, for example "build the password reset story".
 3. Check story status at any time with `node <storiesDir>/stories.mjs` (CI runs `--tests --check`).
 

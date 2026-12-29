@@ -28,29 +28,29 @@ const dirs = { main: repo("main"), "story/x": repo("story/x") };
 // A linked worktree of the main repository, on a branch of its own (Orca's default naming), and a main
 // checkout that a session moved off main.
 dirs.worktree = path.join(base, "linked");
-execFileSync("git", ["worktree", "add", "-q", dirs.worktree, "-b", "sydneydesign/mail"], { cwd: dirs.main, stdio: "ignore" });
+execFileSync("git", ["worktree", "add", "-q", dirs.worktree, "-b", "someone/mail"], { cwd: dirs.main, stdio: "ignore" });
 // The main checkout declares a worktree setup, so a worker in a worktree nobody set up is told to run it.
 writeFileSync(path.join(dirs.main, ".orchestrator.json"), JSON.stringify({ git: { protectedBranches: ["main"] }, worktree: { setup: ["true"] } }));
 writeFileSync(path.join(dirs.main, ".orchestrator", "worktree.mjs"), "// fixture\n");
 // A second linked worktree only the claim cases use, so earlier cases' claims do not reach it.
 dirs.claimed = path.join(base, "claimed");
-execFileSync("git", ["worktree", "add", "-q", dirs.claimed, "-b", "sydneydesign/claims"], { cwd: dirs.main, stdio: "ignore" });
+execFileSync("git", ["worktree", "add", "-q", dirs.claimed, "-b", "someone/claims"], { cwd: dirs.main, stdio: "ignore" });
 dirs.moved = repo("moved");
-execFileSync("git", ["switch", "-q", "-c", "explora/x"], { cwd: dirs.moved, stdio: "ignore" });
+execFileSync("git", ["switch", "-q", "-c", "explore/x"], { cwd: dirs.moved, stdio: "ignore" });
 // A branch that exists only on a remote: git checkout <name> would create it and switch.
 execFileSync("git", ["update-ref", "refs/remotes/origin/pr-branch", "HEAD"], { cwd: dirs.main, stdio: "ignore" });
 // A repository whose tests folder is a symlink, with the locked test listed by the link's path.
 dirs.linkedTests = repo("linkedtests");
 { const d = dirs.linkedTests; mkdirSync(path.join(d, "real"), { recursive: true }); execFileSync("git", ["mv", "tests", "real/tests"], { cwd: d, stdio: "ignore" });
   try { symlinkSync(path.join("real", "tests"), path.join(d, "tests")); dirs.linkedTestsOk = true; } catch { dirs.linkedTestsOk = false; } }
-// Per-role paths and branches (0.18.0): one repository on explora/x, one on story/x.
-const ROLES = { git: { protectedBranches: ["main"] }, storiesDir: "producto", procedure: ".claude/skills/proj/SKILL.md", roles: {
-  designer: { readOnly: false, branches: ["explora/"], mayEditOnly: ["src/", "public/", "producto/pantallas/"], mayNotEdit: ["*.test.ts", "*.test.tsx"] },
-  "design-system": { readOnly: false, mayEditOnly: ["src/theme.css", "src/components/", "canvas/specimen/", "scripts/token-exceptions.json"], mayNotEdit: ["*.test.ts", "*.test.tsx"], verifyOnStop: true },
+// Per-role paths and branches (0.18.0): one repository on explore/x, one on story/x.
+const ROLES = { git: { protectedBranches: ["main"] }, storiesDir: "product", procedure: ".claude/skills/proj/SKILL.md", roles: {
+  designer: { readOnly: false, branches: ["explore/"], mayEditOnly: ["src/", "public/", "product/screens/"], mayNotEdit: ["*.test.ts", "*.test.tsx"] },
+  "design-system": { readOnly: false, mayEditOnly: ["src/theme.css", "src/components/", "gallery/samples/", "scripts/exceptions.json"], mayNotEdit: ["*.test.ts", "*.test.tsx"], verifyOnStop: true },
   builder: { mayNotEdit: ["src/theme.css", "src/components/ui/", ".orchestrator.json", "CLAUDE.md", ".claude/"] },
-  auditor: { readOnly: true }, figma: { readOnly: true },
+  auditor: { readOnly: true }, viewer: { readOnly: true },
 } };
-dirs.roles = repo("explora/x", ROLES, "roles");
+dirs.roles = repo("explore/x", ROLES, "roles");
 dirs.rolesStory = repo("story/x", ROLES, "roles-story");
 // story/y has a commit of its own, so resetting main onto it moves main.
 for (const a of [["switch", "-q", "-c", "story/y"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "y"], ["switch", "-q", "main"]])
@@ -58,7 +58,7 @@ for (const a of [["switch", "-q", "-c", "story/y"], ["-c", "user.name=t", "-c", 
 // Briefs on disk for the delegation cases: one in a story repository, one in the main checkout (reached from a worktree),
 // and a project agent with no plugin prefix.
 for (const d of [dirs["story/x"], dirs.main]) { mkdirSync(path.join(d, ".orchestrator/work/acc-1"), { recursive: true }); writeFileSync(path.join(d, ".orchestrator/work/acc-1/brief.md"), "You are builder-ACC-1.\n"); }
-mkdirSync(path.join(dirs["story/x"], ".claude/agents"), { recursive: true }); writeFileSync(path.join(dirs["story/x"], ".claude/agents/figmaq.md"), "---\nname: figmaq\n---\n");
+mkdirSync(path.join(dirs["story/x"], ".claude/agents"), { recursive: true }); writeFileSync(path.join(dirs["story/x"], ".claude/agents/inspector.md"), "---\nname: inspector\n---\n");
 const agentCall = (subagent_type, description, prompt) => JSON.stringify({ subagent_type, description, prompt });
 const cases = [
   ["main", "quoted git run through xargs is checked", "echo x | xargs -I{} sh -c 'true' ; printf '%s' 'git commit -m x' | xargs -0 -I{} env {}", "", 2, "commits on main"],
@@ -103,7 +103,7 @@ const cases = [
   ["main", "search then $_ is checked", 'rg "git push --force"; $_', "", 2, "force push"],
   ["main", "function named grep is checked", 'grep() { $1; }; grep "git push --force"', "", 2, "force push"],
   ["main", "PATH pointing rg at a script is checked", 'PATH=./bin:$PATH rg "git push --force"', "", 2, "force push"],
-  ["story/x", "variable set inside $() does not leak (asks or blocks)", 'echo "$(true; D=/tmp/)"; rm ${D}tests/a.test.js', "", 0, "\"ask\""],
+  ["story/x", "variable set inside $() does not leak (sent back)", 'echo "$(true; D=/tmp/)"; rm ${D}tests/a.test.js', "",2,"Write the full path"],
   ["main", "dash -c after a cd is checked", 'dash -c "cd x && git push --force"', "", 2, "force push"],
   ["main", "bash --norc -c is checked", 'bash --norc -c "cd x && git push --force"', "", 2, "force push"],
   ["main", "timeout wrapper is checked", 'timeout 9 git push --force', "", 2, "force push"],
@@ -241,7 +241,7 @@ const cases = [
   ["story/x","builder: find -exec gh pr merge is blocked","find . -maxdepth 0 -exec gh pr merge 5 +","orchestrator:builder",2,"never merge"],
   ["main","xargs git push --force is blocked","echo x | xargs git push --force","",2,"force push"],
   ["story/x","builder: node -e running gh is blocked","node -e 'require(\"child_process\").execSync(\"gh pr merge 5\")'","orchestrator:builder",2,"cannot run gh"],
-  ["story/x","orchestrator: node -e running gh asks","node -e 'require(\"child_process\").execSync(\"gh pr merge 5\")'","",0,"\"ask\""],
+  ["story/x","orchestrator: node -e running gh is sent back","node -e 'require(\"child_process\").execSync(\"gh pr merge 5\")'","",2,"outside the script"],
   ["story/x","export \"HUSKY=0\" is blocked","export \"HUSKY=0\"; git commit -m x","",2,"HUSKY"],
   ["story/x","orchestrator: graphql mergeBranch asks","gh api graphql -f query='mutation{mergeBranch(input:{}){clientMutationId}}'","",0,"\"ask\""],
   ["story/x","orchestrator: graphql deleteRef asks","gh api graphql -f query='mutation{deleteRef(input:{}){clientMutationId}}'","",0,"\"ask\""],
@@ -253,14 +253,14 @@ const cases = [
   ["story/x","orchestrator: a comment body \"-a\" is not an approval","gh pr review 5 --comment -b \"-a\"","",0,""],
   ["main","session start in the main checkout: orchestrator","","",0,"You are an orchestrator","SessionStart"],
   ["worktree","session start in a linked worktree: an orchestrator too","","",0,"opened in the linked worktree","SessionStart"],
-  ["moved","session start when the main checkout is off main says so","","",0,"The main checkout is on explora/x","SessionStart"],
+  ["moved","session start when the main checkout is off main says so","","",0,"The main checkout is on explore/x","SessionStart"],
   ["worktree","a session in a linked worktree loads the skill","orchestrator:orchestrate","",0,"","Skill"],
   ["main","the orchestrator loads its skill in the main checkout","orchestrator:orchestrate","",0,"","Skill"],
-  ["main","orchestrator: switching the main checkout is blocked","git switch -c explora/x","",2,"main checkout stays on main"],
+  ["main","orchestrator: switching the main checkout is blocked","git switch -c explore/x","",2,"main checkout stays on main"],
   ["main","orchestrator: checkout of a branch in the main checkout is blocked","git checkout story/y","",2,"main checkout stays on main"],
   ["main","builder: switching the main checkout is blocked","git switch story/y","orchestrator:builder",2,"main checkout stays on main"],
   ["main","checkout of a file in the main checkout passes","git checkout -- README.md","",0,""],
-  ["worktree","switching inside a linked worktree passes","git switch -c sydneydesign/other","",0,"","Bash","wt-owner"],
+  ["worktree","switching inside a linked worktree passes","git switch -c someone/other","",0,"","Bash","wt-owner"],
   ["main","orchestrator: fetch . x:main asks","git fetch . story/y:main","",0,"moves a protected branch"],
   ["main","orchestrator: push . x:main asks","git push . story/y:main","",0,"moves a protected branch"],
   ["main","orchestrator: branch -f main asks","git branch -f main story/y","",0,"moves a protected branch"],
@@ -269,7 +269,7 @@ const cases = [
   ["main","fetch origin is not a move","git fetch origin","",0,""],
   ["main","orchestrator: checkout - in the main checkout is blocked","git checkout -","",2,"main checkout stays on main"],
   ["main","orchestrator: checkout story/y -- is blocked","git checkout story/y --","",2,"main checkout stays on main"],
-  ["main","orchestrator: checkout -qb is blocked","git checkout -qb explora/z","",2,"main checkout stays on main"],
+  ["main","orchestrator: checkout -qb is blocked","git checkout -qb explore/z","",2,"main checkout stays on main"],
   ["main","builder: branch -M onto main is blocked","git branch -M story/y main","orchestrator:builder",2,"never move a protected branch"],
   ["main","orchestrator: branch -C onto main asks","git branch -C story/y main","",0,"moves a protected branch"],
   ["main","orchestrator: renaming main away asks","git branch -m main old-main","",0,"moves a protected branch"],
@@ -311,13 +311,13 @@ const cases = [
   ["worktree","stays an orchestrator after its compaction","","",0,"You are an orchestrator","SessionStart:compact","w-compact"],
   ["worktree","gh pr merge from a worktree asks","gh pr merge 5","",0,"\"ask\"","Bash","w-compact"],
   ["worktree","after its /clear it is still an orchestrator","","",0,"You are an orchestrator","SessionStart:clear","w-clear"],
-  ["main","builder: checkout -bname attached is blocked","git checkout -bexplora/x","orchestrator:builder",2,"main checkout stays on main"],
-  ["main","builder: checkout --orphan=name is blocked","git checkout --orphan=explora/y","orchestrator:builder",2,"main checkout stays on main"],
+  ["main","builder: checkout -bname attached is blocked","git checkout -bexplore/x","orchestrator:builder",2,"main checkout stays on main"],
+  ["main","builder: checkout --orphan=name is blocked","git checkout --orphan=explore/y","orchestrator:builder",2,"main checkout stays on main"],
   ["main","builder: fetch with a glob onto refs/heads is blocked","git fetch origin '+refs/heads/*:refs/heads/*'","orchestrator:builder",2,"never move a protected branch"],
   ["worktree","switch -C main in a worktree asks: it moves main","git switch -C main story/y --ignore-other-worktrees","",0,"moves a protected branch","Bash","wt-owner"],
   ["worktree","committing in a main checkout already off main passes","MOVEDCOMMIT","",0,"","Bash","w-c3"],
   ["main","designer: a python heredoc with a quoted > passes","python3 - <<'EOF'\nprint(\"<p>{a}: b</p>\")\nEOF","orchestrator:designer",0,""],
-  ["story/x","a python heredoc that runs git push --force asks","python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['git','push','--force'])\nEOF","",0,"\"ask\""],
+  ["story/x","a python heredoc that runs git push --force is sent back","python3 - <<'EOF'\nimport subprocess\nsubprocess.run(['git','push','--force'])\nEOF","",2,"outside the script"],
   ["main","researcher: a loop variable in a target is blocked (write the full path)","LOOPTMP","orchestrator:researcher",2,"write the full path"],
   ["main","researcher: a loop over a path list is still blocked","LOOPCLIMB","orchestrator:researcher",2,"write the full path"],
   ["main","known false block: a quoted folder glued to a glob is read as two words","GLUEDGLOB","orchestrator:designer",2,""],
@@ -370,7 +370,7 @@ const cases = [
   ["main","cp *.md docs/ passes","cp *.md docs/","",0,""],
   ["main","a dynamic route folder is not a glob","cp tmp.tsx \"tests/[id]/page.tsx\"","",0,""],
   ["main","rm -rf t* takes the tests folder: blocked","rm -rf t*","",2,"locked"],
-  ["linkedTests","a variable path through the real folder asks","rm real/tests/$UNSET_NAME_Z","",0,"\"ask\""],
+  ["linkedTests","a variable path through the real folder is sent back","rm real/tests/$UNSET_NAME_Z","",2,"Write the full path"],
   ["main","env --split-string= 'rm locked' is blocked","env --split-string='rm tests/a.test.js'","",2,"locked"],
   ["main","rm tests/[[:alpha:]].test.js is blocked","rm tests/[[:alpha:]].test.js","",2,"locked"],
   ["main","rm tests/[]a].test.js is blocked","rm tests/[]a].test.js","",2,"locked"],
@@ -378,42 +378,42 @@ const cases = [
   ["main","rm tests/{a,{b,c}}.test.js is blocked","rm tests/{a,{b,c}}.test.js","",2,"locked"],
   ["main","rm tests/\\a.test.js is blocked","rm tests/\\a.test.js","",2,"locked"],
   // 0.18.0: per-role paths and branches (.orchestrator.json → roles.<name>).
-  ["roles","designer: writes a screen on explora/","src/components/welcome/a.tsx","designer",0,"","Write"],
+  ["roles","designer: writes a screen on explore/","src/components/welcome/a.tsx","designer",0,"","Write"],
   ["roles","designer with a plugin prefix: writes a screen","src/a.tsx","x:designer",0,"","Write"],
-  ["roles","designer: saves a capture","producto/pantallas/X/a-360.png","designer",0,"","Write"],
+  ["roles","designer: saves a capture","product/screens/X/a-360.png","designer",0,"","Write"],
   ["roles","designer: writes its report",".orchestrator/work/x/designer.md","designer",0,"","Write"],
   ["roles","designer: cannot write a test (mayNotEdit)","src/data/a.test.ts","designer",2,"does not edit","Write"],
-  ["roles","designer: cannot write outside mayEditOnly","scripts/token-exceptions.json","designer",2,"does not edit","Write"],
+  ["roles","designer: cannot write outside mayEditOnly","scripts/exceptions.json","designer",2,"does not edit","Write"],
   ["roles","designer with a plugin prefix: cannot write outside mayEditOnly","scripts/x.mjs","x:designer",2,"does not edit","Write"],
-  ["roles","designer: cannot write stories","producto/stories/a.md","designer",2,"does not edit","Write"],
+  ["roles","designer: cannot write stories","product/stories/a.md","designer",2,"does not edit","Write"],
   ["roles","designer: cannot write the run record",".orchestrator/work/runs.json","designer",2,"guard's own record","Write"],
-  ["roles","designer: commits on explora/","git commit -m x","designer",0,""],
+  ["roles","designer: commits on explore/","git commit -m x","designer",0,""],
   ["roles","designer: sed -n reads outside its paths","sed -n 1,5p docs/a.mdx","designer",0,""],
-  ["roles","designer: cannot redirect outside its paths","echo x > scripts/token-exceptions.json","designer",2,"does not edit"],
+  ["roles","designer: cannot redirect outside its paths","echo x > scripts/exceptions.json","designer",2,"does not edit"],
   ["roles","designer: BSD sed -i '' is read past its empty suffix","sed -i '' 's/a b/c/' docs/a.mdx","designer",2,"does not edit docs/a.mdx"],
-  ["roles","designer: creates the captures folder","mkdir producto/pantallas","designer",0,""],
+  ["roles","designer: creates the captures folder","mkdir product/screens","designer",0,""],
   ["roles","designer: a scratchpad log named by a variable passes","S={T}/pad; npx vite build > $S/vite.log 2>&1","designer",0,""],
-  ["roles","designer: a variable naming a folder outside its paths is read","D=canvas; echo x > $D/a.mjs","designer",2,"does not edit"],
-  ["roles","designer: $( ) in a fixed folder outside its paths is blocked","echo x > canvas/$(date).mjs","designer",2,"does not edit"],
-  ["roles","designer: a fixed folder glued to a variable counts","echo x > canvas/a$X.mjs","designer",2,"does not edit"],
-  ["roles","designer: a backtick value is not trusted","D=`echo canvas`; echo x > $D/a.mjs","designer",0,"could name"],
-  ["roles","designer: a loop variable with no fixed folder asks","for d in canvas; do echo x > $d/a.mjs; done","designer",0,"could name"],
-  ["roles","designer: an unset variable with no fixed folder asks","echo x > $UNSET_GUARD_Q/a.tsx","designer",0,"outside designer's own"],
-  ["roles","designer: a .. in a loop list climbs out of the fixed folder","for f in ../canvas/a.mjs; do echo x > public/$f; done","designer",0,"could name"],
-  ["roles","designer: a .. after a variable asks","echo x > $d/../scripts/a.mjs","designer",0,"could name"],
+  ["roles","designer: a variable naming a folder outside its paths is read","D=gallery; echo x > $D/a.mjs","designer",2,"does not edit"],
+  ["roles","designer: $( ) in a fixed folder outside its paths is blocked","echo x > gallery/$(date).mjs","designer",2,"does not edit"],
+  ["roles","designer: a fixed folder glued to a variable counts","echo x > gallery/a$X.mjs","designer",2,"does not edit"],
+  ["roles","designer: a backtick value is not trusted","D=`echo gallery`; echo x > $D/a.mjs","designer",2,"could name"],
+  ["roles","designer: a loop variable with no fixed folder is sent back","for d in gallery; do echo x > $d/a.mjs; done","designer",2,"could name"],
+  ["roles","designer: an unset variable with no fixed folder is sent back","echo x > $UNSET_GUARD_Q/a.tsx","designer",2,"outside designer's own"],
+  ["roles","designer: a .. in a loop list climbs out of the fixed folder","for f in ../gallery/a.mjs; do echo x > public/$f; done","designer",2,"could name"],
+  ["roles","designer: a .. after a variable is sent back","echo x > $d/../scripts/a.mjs","designer",2,"could name"],
   ["roles","designer: > $null is the null device","echo x > $null","designer",0,""],
   ["roles","designer: 2>nul is the null device","npm run lint 2>nul","designer",0,""],
-  ["roles","designer: cd - loses the folder: a relative write asks","cd - && echo x > a.tsx","designer",0,"could name"],
-  ["roles","designer: popd loses the folder: a relative write asks","popd; echo x > a.tsx","designer",0,"could name"],
-  ["roles","designer: a relative write after a lost cd asks","cd $X && echo x > a.tsx","designer",0,"could name"],
-  ["roles","design-system: HTML in a cat heredoc is text","cat > canvas/specimen/zz.html <<'E'\n<!doctype html><html><head><meta charset=\"utf-8\"></head></html>\nE","design-system",0,""],
+  ["roles","designer: cd - loses the folder: a relative write is sent back","cd - && echo x > a.tsx","designer",2,"could name"],
+  ["roles","designer: popd loses the folder: a relative write is sent back","popd; echo x > a.tsx","designer",2,"could name"],
+  ["roles","designer: a relative write after a lost cd is sent back","cd $X && echo x > a.tsx","designer",2,"could name"],
+  ["roles","design-system: HTML in a cat heredoc is text","cat > gallery/samples/zz.html <<'E'\n<!doctype html><html><head><meta charset=\"utf-8\"></head></html>\nE","design-system",0,""],
   ["roles","design-system: the cat heredoc's own target is checked","cat > scripts/zz.html <<'E'\n<p>x</p>\nE","design-system",2,"does not edit"],
   ["rolesStory","designer: cannot write off its branches","src/a.tsx","designer",2,"works only on","Write"],
   ["rolesStory","designer: cannot commit off its branches","git commit -m x","designer",2,"commits only on"],
   ["rolesStory","designer: a variable in a fixed folder off its branches is blocked","echo x > src/$X.tsx","designer",2,"works only on"],
   ["rolesStory","design-system: writes a token","src/theme.css","design-system",0,"","Write"],
   ["rolesStory","design-system: writes a component","src/components/app/a.tsx","design-system",0,"","Write"],
-  ["rolesStory","design-system: writes specimens","canvas/specimen/a.tsx","design-system",0,"","Write"],
+  ["rolesStory","design-system: writes samples","gallery/samples/a.tsx","design-system",0,"","Write"],
   ["rolesStory","design-system: cannot write logic","src/data/a.ts","design-system",2,"does not edit","Write"],
   ["rolesStory","builder: writes logic","src/data/a.ts","builder",0,"","Write"],
   ["rolesStory","builder: writes a test","src/data/a.test.ts","builder",0,"","Write"],
@@ -421,7 +421,7 @@ const cases = [
   ["rolesStory","builder: cannot write the theme","src/theme.css","builder",2,"does not edit","Write"],
   ["rolesStory","builder: cannot write the config",".orchestrator.json","builder",2,"does not edit","Write"],
   ["rolesStory","builder: cannot write CLAUDE.md","CLAUDE.md","builder",2,"does not edit","Write"],
-  ["rolesStory","builder: cannot write the agents",".claude/agents/figma.md","builder",2,"does not edit","Write"],
+  ["rolesStory","builder: cannot write the agents",".claude/agents/viewer.md","builder",2,"does not edit","Write"],
   ["rolesStory","builder: cannot copy into the system","cp a.tsx src/components/ui/a.tsx","builder",2,"does not edit"],
   ["rolesStory","builder: may copy from the system","cp src/components/ui/a.tsx src/data/a.tsx","builder",0,""],
   ["rolesStory","builder: touch is a write","touch src/theme.css","builder",2,"does not edit"],
@@ -429,18 +429,18 @@ const cases = [
   ["rolesStory","builder: the PowerShell alias sc is a write","sc src/theme.css x","builder",2,"does not edit"],
   ["rolesStory","builder: cd does not hide the system","cd src/components/ui && echo x > a.tsx","builder",2,"does not edit"],
   ["rolesStory","auditor (readOnly: true in roles) cannot write","src/data/a.ts","auditor",2,"read-only","Write"],
-  ["rolesStory","figma (readOnly: true in roles) cannot write","src/data/a.ts","x:figma",2,"read-only","Write"],
-  ["rolesStory","figma (readOnly: true in roles) cannot touch","touch src/x","figma",2,"read-only"],
+  ["rolesStory","viewer (readOnly: true in roles) cannot write","src/data/a.ts","x:viewer",2,"read-only","Write"],
+  ["rolesStory","viewer (readOnly: true in roles) cannot touch","touch src/x","viewer",2,"read-only"],
   ["rolesStory","session start names the project's procedure","","",0,"load the project's procedure","SessionStart"],
   ["rolesStory","a role cannot load the project's procedure skill","proj","builder",2,"not the orchestrator","Skill"],
   ["rolesStory","a role cannot load it with a plugin prefix","x:proj","designer",2,"not the orchestrator","Skill"],
   ["rolesStory","the main session loads the project's procedure skill","proj","",0,"","Skill"],
   ["story/x","without procedure, a role may load a skill named proj","proj","builder",0,"","Skill"],
-  ["roles","designer: mkdir outside its paths is blocked","mkdir canvas/x","designer",2,"does not edit"],
+  ["roles","designer: mkdir outside its paths is blocked","mkdir gallery/x","designer",2,"does not edit"],
   ["roles","designer: touch outside its paths is blocked","touch scripts/a.mjs","designer",2,"does not edit"],
   ["roles","designer: ni outside its paths is blocked","ni scripts/a.mjs","designer",2,"does not edit","PowerShell"],
   ["roles","designer: New-Item outside its paths is blocked","New-Item -Path scripts/a.mjs","designer",2,"does not edit","PowerShell"],
-  ["roles","designer: md outside its paths is blocked","md canvas","designer",2,"does not edit","PowerShell"],
+  ["roles","designer: md outside its paths is blocked","md gallery","designer",2,"does not edit","PowerShell"],
   ["roles","designer: New-Item inside its paths passes","New-Item -Path src/a.tsx","designer",0,"","PowerShell"],
   // 0.18.0 review: PowerShell option values are not paths; every commit-making git command keeps to the branches;
   // a read-only role's git config cannot write.
@@ -461,7 +461,7 @@ const cases = [
   ["rolesStory","designer: --abort as a commit message does not lift the branch rule","git commit -m --abort","designer",2,"commits only on"],
   ["roles","designer: git commit --pathspec-from-file= is blocked","git commit -m x --pathspec-from-file=list.txt","designer",2,"--pathspec-from-file"],
   ["roles","designer: git commit --pathspec-from-file <file> is blocked","git commit -m x --pathspec-from-file list.txt","designer",2,"--pathspec-from-file"],
-  ["rolesStory","designer: git merge off its branches is blocked","git merge explora/z","designer",2,"commits only on"],
+  ["rolesStory","designer: git merge off its branches is blocked","git merge explore/z","designer",2,"commits only on"],
   ["rolesStory","designer: git revert off its branches is blocked","git revert HEAD","designer",2,"commits only on"],
   ["rolesStory","designer: git cherry-pick off its branches is blocked","git cherry-pick abc123","designer",2,"commits only on"],
   ["rolesStory","designer: git rebase off its branches is blocked","git rebase main","designer",2,"commits only on"],
@@ -491,9 +491,9 @@ const cases = [
   ["story/x","reviewer: git -C reads another folder","git -C ../wt status","orchestrator:reviewer",0,""],
   // 0.18.0: the body of a text heredoc is checked for git; cd - and popd lose the folder.
   ["story/x","a script written and run on one line still counts","cat > x.sh <<EOF\ngit reset --hard\nEOF\nbash x.sh","",2,"reset --hard"],
-  ["story/x","cd - loses the folder","cd - && rm tests/a.test.js","",0,"could name"],
-  ["story/x","popd loses the folder","popd; rm tests/a.test.js","",0,"could name"],
-  ["story/x","after a lost cd, a relative path that is a locked file asks","cd $X && rm tests/a.test.js","",0,"could name"],
+  ["story/x","cd - loses the folder","cd - && rm tests/a.test.js","",2,"could name"],
+  ["story/x","popd loses the folder","popd; rm tests/a.test.js","",2,"could name"],
+  ["story/x","after a lost cd, a relative path that is a locked file is sent back","cd $X && rm tests/a.test.js","",2,"could name"],
   // Delegation (skill §3-§4): a role agent is named <role>-<scope> and briefed through a file under .orchestrator/work/.
   ["story/x","Agent: a named, briefed builder passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: BRIEF. Story ACC-1."),"",0,"","Agent"],
   ["story/x","Agent: a builder named by its task is blocked",agentCall("orchestrator:builder","Implement login","Brief: BRIEF"),"",2,"builder-<scope>","Agent"],
@@ -503,16 +503,16 @@ const cases = [
   ["story/x","Agent: a brief that does not exist is blocked",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/zz/brief.md"),"",2,"needs its brief","Agent"],
   ["story/x","Agent: a folder is not a brief",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/acc-1"),"",2,"needs its brief","Agent"],
   ["story/x","Agent: a relative brief path passes",agentCall("orchestrator:builder","builder-ACC-1","Read .orchestrator/work/acc-1/brief.md first."),"",0,"","Agent"],
-  ["story/x","Agent: a brief path with spaces passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: C:/Users/Some One/Claude Code/x/.orchestrator/work/acc-1/brief.md."),"",0,"","Agent"],
+  ["story/x","Agent: a brief path with spaces passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: C:/Users/Some One/My Code/x/.orchestrator/work/acc-1/brief.md."),"",0,"","Agent"],
   ["story/x","Agent: a brief path with backslashes passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: C:\\x\\.orchestrator\\work\\acc-1\\brief.md"),"",0,"","Agent"],
   ["worktree","Agent: from a worktree, the brief in the main checkout passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/acc-1/brief.md"),"",0,"","Agent","wt-owner"],
-  ["story/x","Agent: a project agent from .claude/agents is held too",agentCall("figmaq","check the frames","Brief: BRIEF"),"",2,"figmaq-<scope>","Agent"],
-  ["story/x","Agent: a named, briefed project agent passes",agentCall("figmaq","figmaq-home","Brief: BRIEF"),"",0,"","Agent"],
+  ["story/x","Agent: a project agent from .claude/agents is held too",agentCall("inspector","check the frames","Brief: BRIEF"),"",2,"inspector-<scope>","Agent"],
+  ["story/x","Agent: a named, briefed project agent passes",agentCall("inspector","inspector-home","Brief: BRIEF"),"",0,"","Agent"],
   ["rolesStory","Agent: a role named in .orchestrator.json roles is held too",agentCall("auditor","audit","x"),"",2,"auditor-<scope>","Agent"],
   ["story/x","Agent: general-purpose passes untouched",agentCall("general-purpose","Find the config","Look around."),"",0,"","Agent"],
   ["story/x","Agent: Explore passes untouched",agentCall("Explore","search","x"),"",0,"","Agent"],
   ["story/x","Agent: no subagent_type passes untouched",agentCall("","search","x"),"",0,"","Agent"],
-  ["story/x","Agent: another plugin's agent passes untouched",agentCall("figma:helper","x","y"),"",0,"","Agent"],
+  ["story/x","Agent: another plugin's agent passes untouched",agentCall("other:helper","x","y"),"",0,"","Agent"],
   ["story/x","Task: the older tool name is held too",agentCall("orchestrator:builder","do it","Brief: BRIEF"),"",2,"builder-<scope>","Task"],
   ["story/x","Agent: a role agent never launches another",agentCall("general-purpose","x","y"),"orchestrator:designer",2,"never launch","Agent"],
   // Every role edits with Edit or Write, never sed -i.
@@ -617,7 +617,7 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
 // 0.18.0: what needs files on disk. A role's stop reports files outside its paths, uncommitted or committed by
 // its run; a staged file outside them blocks the commit; verifyOnStop runs the fast checks and the breaker.
 {
-  const d = repo("explora/y", { ...ROLES, git: { protectedBranches: ["main"], blockBroadAdd: false }, verify: { onBuilderStop: ["node -e \"process.exit(3)\""], maxSameFailure: 3 } }, "roles-stop");
+  const d = repo("explore/y", { ...ROLES, git: { protectedBranches: ["main"], blockBroadAdd: false }, verify: { onBuilderStop: ["node -e \"process.exit(3)\""], maxSameFailure: 3 } }, "roles-stop");
   const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: d, stdio: "ignore" });
   const put = (f, s = "x") => { mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); writeFileSync(path.join(d, f), s); };
   let n = 0;

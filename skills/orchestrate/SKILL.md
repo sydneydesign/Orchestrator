@@ -25,9 +25,9 @@ The main checkout stays on the main branch. Each topic gets a branch and a workt
 
 | The work | How |
 |---|---|
-| A fix, a small story, one story after another with the human watching | You build it, test first |
+| A fix, one story, or a few small ones, one after another | You build them, test first |
 | A change that touches a risk tag, or a story with more than 4 criteria | You build it, then one fresh `orchestrator:reviewer` judges the commit. Fix once what is Critical or Important |
-| Two or more stories ready to build | The `orchestrator:build` skill: a workflow builds, reviews and fixes them |
+| Stories that can run in parallel, or more of them than you can build with care in one go | The `orchestrator:build` skill: a workflow builds, reviews and fixes them |
 | A question that needs a lot of reading | An Explore agent, or several when the questions are independent |
 | Trying out a look or a flow with the human | You edit on `explore/<topic>` while they watch: no tests, no review. When they keep it, write its stories and tests once and delete the variants they dropped |
 
@@ -40,9 +40,10 @@ When the human corrects something, apply it as a rule to the rest of the work, n
 Stories are the contract; the `orchestrator:stories` skill has the format. A change in behaviour edits the story that covers it. A bug is a failing criterion, not a new story.
 
 1. `stories.mjs --ready <ID>` passes before you build. The human approves criteria you wrote or changed when the story has more than 2 or carries a risk tag; ask for all of them in one message.
-2. When its tests pass, **lock them**: add the test files, their helpers and the runner's config to `.orchestrator/locked-tests.txt`, and commit that alone. To change a locked test, unlock that one file in a commit that says why. Do it without the human only when the test itself is wrong.
-3. Set each criterion's marker and run `stories.mjs --tests`.
-4. For UI, look at the screen yourself before you call it done. `ui` in `.orchestrator.json` is the permission to open a browser, and only for that data.
+2. Build what the criteria say and what they imply. Ask how the behaviour fails or gets misused: bad input, the same action twice, an older copy still open, text another person wrote. A protection the story's benefit needs is part of the story: build it, test it and tell the human. One that changes what the product offers is a question.
+3. When its tests pass, **lock them**: add the test files, their helpers and the runner's config to `.orchestrator/locked-tests.txt`, and commit that alone. To change a locked test, unlock that one file in a commit that says why. Do it without the human only when the test itself is wrong.
+4. Set each criterion's marker and run `stories.mjs --tests`.
+5. For UI, look at the screen yourself before you call it done. `ui` in `.orchestrator.json` is the permission to open a browser, and only for that data.
 
 Done means evidence: the command and its output, the test, or the screenshot. Say what nobody checked.
 

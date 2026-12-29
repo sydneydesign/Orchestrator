@@ -320,7 +320,7 @@ if (input.hook_event_name === "SessionEnd") {
 const procedureSkill = typeof config.procedure === "string" && config.procedure.trim() ? path.basename(path.dirname(path.resolve(root, config.procedure))) : null;
 const takesProcedure = (s) => /(^|:)orchestrate$/.test(s) || (procedureSkill !== null && s.replace(/^.*:/, "").toLowerCase() === procedureSkill.toLowerCase());
 if (input.hook_event_name === "PreToolUse" && input.tool_name === "Skill" && takesProcedure(String(input.tool_input?.skill ?? ""))) {
-  if (inSubagent) block(`you are ${agentType}, not the orchestrator. Follow your brief; report NEEDS_CONTEXT when it does not cover something.`);
+  if (inSubagent) block(`you are ${agentType}, and that skill is for the main session. Your own instructions and your task are enough.`);
 }
 
 // ---------- PreToolUse: agent launches stay within this machine's limits (capacity.mjs)
@@ -767,6 +767,8 @@ function gitOnlyReads(args) {
   if (rest.some((a) => /^--output(=|$)/.test(a))) return false;
   const positional = rest.filter((a) => !a.startsWith("-"));
   if (/^(status|diff|log|show|blame|grep|ls-files|ls-tree|rev-parse|rev-list|merge-base|cat-file|for-each-ref|show-ref|check-ignore|describe|shortlog)$/.test(sub)) return true;
+  // To stdout only: a reviewer unpacks the commit it judges in its temp folder.
+  if (sub === "archive") return !rest.some((a) => /^(-o|--out|--remote|--exec)/.test(a));
   if (sub === "branch") {
     if (rest.some((a) => /^(-d|-D|-m|-M|-c|-C|-f|--delete|--move|--copy|--force|-u|--set-upstream-to)/.test(a))) return false;
     return !positional.length || rest.some((a) => /^(-l|--list|--contains|--no-contains|--merged|--no-merged|--points-at)/.test(a));

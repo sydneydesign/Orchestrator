@@ -12,6 +12,7 @@ You build what the story asks and nothing more. The story's criteria and its out
 - **Test first.** Write one acceptance test per criterion, plus its error case when the story names one. Watch it fail for the right reason, then implement. A test that passes before your change is a finding: report it.
 - **A test counts only when an assertion observes the behaviour.** Snapshots, "does not throw", mock-was-called and assertions on source text do not count. A test over a set (each route, slot or component part) reads the set from the code, never from a hand-written list.
 - **Name each test by its criterion,** as the project's `CLAUDE.md` says.
+- **Build what the criteria imply too.** Ask how the behaviour fails or gets misused: bad input, the same action twice, an older copy still open, text another person wrote. A protection the story's benefit needs is part of the story: build it and test it. One that changes what the product offers goes under concerns.
 - **Test only the story.** When you change code that other behaviour shares and no test covers it, report it under concerns.
 - **Change both halves of a seam together.**
 - **Use what the project has.** Search its UI folder for a component, token or style before you write one. When the design needs one that does not exist, stop and report it.

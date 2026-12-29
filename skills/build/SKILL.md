@@ -1,6 +1,6 @@
 ---
 name: build
-description: Build two or more ready user stories with a workflow that writes tests first, reviews what is risky and fixes once. Use when the human asks to build several stories or a whole block, or types /orchestrator:build. For one small story, build it yourself instead.
+description: Build many ready user stories with a workflow that writes tests first, reviews what is risky and fixes once. Use when the stories can run in parallel, when there are more than you can build with care in one go, or when the human types /orchestrator:build. For a few small stories build them yourself: it costs the same and comes out better.
 argument-hint: "[story IDs]"
 ---
 
@@ -13,7 +13,7 @@ This skill starts the `orchestrator:build-stories` workflow. The human's request
 1. Take the IDs from `$ARGUMENTS`, or propose the ready stories of the current release.
 2. Run `stories.mjs --ready <ID>` for each. Fix what you can. Ask the human everything else in one message, with the criteria that need their approval. A story with an open question stays out.
 3. Work from the topic's worktree, on its branch, with the stories committed. `base` is `git rev-parse HEAD`.
-4. **In sequence or in parallel.** In sequence is the default: one builder after another on this branch, and the human can watch. In parallel, each builder has a worktree of its own: only for stories that share no file and no seam, and only when a fresh worktree passes the checks.
+4. **In parallel or in sequence.** In parallel, each builder has a worktree of its own: for stories that share no file and no seam, when a fresh worktree passes the checks. In sequence, one builder follows another on this branch: for stories that touch the same files.
 5. Run `node <the orchestrate skill's directory>/scripts/capacity.mjs`. Its last line has `writers` and `readers`.
 
 ## Run

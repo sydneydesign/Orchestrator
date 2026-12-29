@@ -19,15 +19,15 @@ The guard catches honest mistakes. It is not a sandbox.
 ```mermaid
 flowchart LR
     H[You] <--> S[Your session]
-    S -->|one story| C[Code and tests]
-    S -->|several stories| W[build-stories workflow]
+    S -->|a few stories| C[Code and tests]
+    S -->|many, or in parallel| W[build-stories workflow]
     W --> B[builder] --> R[reviewer] -->|one fix| B
     B --> C
     G{{Guard hook}} -.checks every tool call.-> S
     G -.-> W
 ```
 
-Your session builds small work itself. For two or more stories it starts the workflow, which runs in the background and returns one result per story: commit, tests, findings still open and what nobody checked.
+Your session builds small work itself. For many stories, or stories that can run in parallel, it starts the workflow, which runs in the background and returns one result per story: commit, tests, findings still open and what nobody checked.
 
 The workflow never asks you anything while it runs. Questions come before it starts, and your acceptance comes after.
 

@@ -1,7 +1,7 @@
 <!-- ORCHESTRATOR:START -->
 ## Orchestrated work (orchestrator)
 
-This project uses the orchestrator plugin. Load the `orchestrator:orchestrate` skill before you change anything. Stories follow `orchestrator:stories`; `/orchestrator:build` builds several.
+This project uses the orchestrator plugin. In the main session, load the `orchestrator:orchestrate` skill before you change anything. Stories follow `orchestrator:stories`; `/orchestrator:build` builds several.
 
 - **Product state:** `{{STORIES_DIR}}/map.md` (generated). Stories: `{{STORIES_DIR}}/stories/`. Decisions: `{{STORIES_DIR}}/decisions/`.
 - **Plugs:** `.orchestrator.json`. **Ledger:** shared by every session, outside git; the session start names its path. **Locked tests:** `.orchestrator/locked-tests.txt`.

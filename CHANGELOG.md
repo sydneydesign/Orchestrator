@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.2 — 2026-12-29
+
+The guard no longer asks the human about how a command is written.
+
+- A path with a shell variable the guard cannot resolve, a `gh` command held in a variable, and an inline script that mentions git or gh and starts a program: the guard sends the command back to the agent, which writes it out in full. Before, each one stopped the work on a permission prompt the human could not judge. An agent hit them about 40 times in one project in December 2026.
+- Unchanged: the guard still asks the human before a merge, an approval, a push with `git.allowPush: false`, a branch moved on GitHub, or a worktree taken from another session.
+
 ## 0.22.1 — 2026-12-09
 
 Shorter README, and prompts without incident tags.

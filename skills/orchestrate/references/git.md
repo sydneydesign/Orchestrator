@@ -2,7 +2,7 @@
 
 ## Local rules
 
-- One branch per story: `story/<ID>-<slug>`. In the live profile (`references/harness.md`), the block's stories share one branch, `block/<slug>`, with one commit per story. Non-story work: `chore/<slug>` or `fix/<slug>`.
+- One branch per topic, `block/<slug>`, with one commit per story. A story on its own: `story/<ID>-<slug>`. Other work: `chore/<slug>` or `fix/<slug>`.
 - Batch commits: one commit per story, or one per coherent block. Not one per edit.
 - Commit message: `<ID>: <story title>` on the first line, then the criteria that changed status.
 - While a writer works in your checkout, commit with `git commit -- <paths>`. The index holds what the writer staged, and a commit after `git add <names>` takes it too: one took a builder's `git rm`, and that commit did not build on its own.
@@ -19,7 +19,7 @@
 
 ## Pull requests
 
-One PR per story, or one per block in the live profile. `references/ship.md` covers the title, the body, the screenshots and the watch until the merge.
+One PR per branch. `references/ship.md` covers the title, the body, the screenshots and the watch until the merge.
 
 ## Optional: shared repositories
 

@@ -55,10 +55,6 @@ dirs.rolesStory = repo("story/x", ROLES, "roles-story");
 // story/y has a commit of its own, so resetting main onto it moves main.
 for (const a of [["switch", "-q", "-c", "story/y"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "y"], ["switch", "-q", "main"]])
   execFileSync("git", a, { cwd: dirs.main, stdio: "ignore" });
-// Briefs on disk for the delegation cases: one in a story repository, one in the main checkout (reached from a worktree),
-// and a project agent with no plugin prefix.
-for (const d of [dirs["story/x"], dirs.main]) { mkdirSync(path.join(d, ".orchestrator/work/acc-1"), { recursive: true }); writeFileSync(path.join(d, ".orchestrator/work/acc-1/brief.md"), "You are builder-ACC-1.\n"); }
-mkdirSync(path.join(dirs["story/x"], ".claude/agents"), { recursive: true }); writeFileSync(path.join(dirs["story/x"], ".claude/agents/inspector.md"), "---\nname: inspector\n---\n");
 const agentCall = (subagent_type, description, prompt) => JSON.stringify({ subagent_type, description, prompt });
 const cases = [
   ["main", "quoted git run through xargs is checked", "echo x | xargs -I{} sh -c 'true' ; printf '%s' 'git commit -m x' | xargs -0 -I{} env {}", "", 2, "commits on main"],
@@ -251,7 +247,7 @@ const cases = [
   ["story/x","builder: gh browse is allowed","gh browse","orchestrator:builder",0,""],
   ["story/x","builder: gh status is allowed","gh status","orchestrator:builder",0,""],
   ["story/x","orchestrator: a comment body \"-a\" is not an approval","gh pr review 5 --comment -b \"-a\"","",0,""],
-  ["main","session start in the main checkout: orchestrator","","",0,"You are an orchestrator","SessionStart"],
+  ["main","session start in the main checkout: orchestrator","","",0,"This project uses orchestrator","SessionStart"],
   ["worktree","session start in a linked worktree: an orchestrator too","","",0,"opened in the linked worktree","SessionStart"],
   ["moved","session start when the main checkout is off main says so","","",0,"The main checkout is on explore/x","SessionStart"],
   ["worktree","a session in a linked worktree loads the skill","orchestrator:orchestrate","",0,"","Skill"],
@@ -279,8 +275,8 @@ const cases = [
   ["story/x","builder: branch -f story/y main is allowed","git branch -f story/y main","orchestrator:builder",0,""],
   ["story/x","builder: update-ref of its own branch to main is allowed","git update-ref refs/heads/story/y main","orchestrator:builder",0,""],
   ["main","orchestrator: push origin main passes","git push origin main","",0,""],
-  ["main","the orchestrator starts in the main checkout","","",0,"You are an orchestrator","SessionStart","orch"],
-  ["worktree","after EnterWorktree, a compaction keeps it the orchestrator","","",0,"You are an orchestrator","SessionStart","orch"],
+  ["main","the orchestrator starts in the main checkout","","",0,"This project uses orchestrator","SessionStart","orch"],
+  ["worktree","after EnterWorktree, a compaction keeps it the orchestrator","","",0,"This project uses orchestrator","SessionStart","orch"],
   ["worktree","after EnterWorktree, it may reload its skill","orchestrator:orchestrate","",0,"","Skill","orch"],
   ["main","builder: update-ref -m onto main is blocked","git update-ref -m ff refs/heads/main story/y","orchestrator:builder",2,"never move a protected branch"],
   ["main","orchestrator: update-ref --stdin asks","git update-ref --stdin","",0,"moves a protected branch"],
@@ -289,12 +285,12 @@ const cases = [
   ["main","orchestrator: git reset HEAD on main passes","git reset HEAD","",0,""],
   ["main","orchestrator: git switch main on main passes","git switch main","",0,""],
   ["main","orchestrator: push HEAD:main from main passes","git push origin HEAD:main","",0,""],
-  ["main","a second session in the main checkout starts","","",0,"You are an orchestrator","SessionStart","second"],
-  ["worktree","the first orchestrator still compacts as orchestrator","","",0,"You are an orchestrator","SessionStart","orch"],
-  ["main","the orchestrator starts again in the main checkout","","",0,"You are an orchestrator","SessionStart","orch2"],
+  ["main","a second session in the main checkout starts","","",0,"This project uses orchestrator","SessionStart","second"],
+  ["worktree","the first orchestrator still compacts as orchestrator","","",0,"This project uses orchestrator","SessionStart","orch"],
+  ["main","the orchestrator starts again in the main checkout","","",0,"This project uses orchestrator","SessionStart","orch2"],
   ["main","it enters the block's worktree","worktree","",0,"","EnterWorktree","orch2"],
-  ["worktree","a /clear there keeps it the orchestrator","","",0,"You are an orchestrator","SessionStart:clear","fresh-after-clear"],
-  ["worktree","a session opened fresh there is an orchestrator","","",0,"You are an orchestrator","SessionStart:startup","opened-by-hand"],
+  ["worktree","a /clear there keeps it the orchestrator","","",0,"This project uses orchestrator","SessionStart:clear","fresh-after-clear"],
+  ["worktree","a session opened fresh there is an orchestrator","","",0,"This project uses orchestrator","SessionStart:startup","opened-by-hand"],
   ["main","orchestrator: push origin :main asks","git push origin :main","",0,"moves a protected branch"],
   ["main","orchestrator: push --delete main asks","git push origin --delete main","",0,"moves a protected branch"],
   ["main","builder: update-ref HEAD on main is blocked","git update-ref HEAD story/y","orchestrator:builder",2,"never move a protected branch"],
@@ -307,10 +303,10 @@ const cases = [
   ["main","builder: bisect start with revisions is blocked","git bisect start HEAD HEAD~1","orchestrator:builder",2,"main checkout stays on main"],
   ["main","reading symbolic-ref HEAD passes","git symbolic-ref HEAD","orchestrator:builder",0,""],
   ["main","builder: branch -D main is blocked","git branch -D main","orchestrator:builder",2,"never move a protected branch"],
-  ["worktree","a session opened by hand in a worktree","","",0,"You are an orchestrator","SessionStart:startup","w-compact"],
-  ["worktree","stays an orchestrator after its compaction","","",0,"You are an orchestrator","SessionStart:compact","w-compact"],
+  ["worktree","a session opened by hand in a worktree","","",0,"This project uses orchestrator","SessionStart:startup","w-compact"],
+  ["worktree","stays an orchestrator after its compaction","","",0,"This project uses orchestrator","SessionStart:compact","w-compact"],
   ["worktree","gh pr merge from a worktree asks","gh pr merge 5","",0,"\"ask\"","Bash","w-compact"],
-  ["worktree","after its /clear it is still an orchestrator","","",0,"You are an orchestrator","SessionStart:clear","w-clear"],
+  ["worktree","after its /clear it is still an orchestrator","","",0,"This project uses orchestrator","SessionStart:clear","w-clear"],
   ["main","builder: checkout -bname attached is blocked","git checkout -bexplore/x","orchestrator:builder",2,"main checkout stays on main"],
   ["main","builder: checkout --orphan=name is blocked","git checkout --orphan=explore/y","orchestrator:builder",2,"main checkout stays on main"],
   ["main","builder: fetch with a glob onto refs/heads is blocked","git fetch origin '+refs/heads/*:refs/heads/*'","orchestrator:builder",2,"never move a protected branch"],
@@ -494,26 +490,13 @@ const cases = [
   ["story/x","cd - loses the folder","cd - && rm tests/a.test.js","",2,"could name"],
   ["story/x","popd loses the folder","popd; rm tests/a.test.js","",2,"could name"],
   ["story/x","after a lost cd, a relative path that is a locked file is sent back","cd $X && rm tests/a.test.js","",2,"could name"],
-  // Delegation (skill §3-§4): a role agent is named <role>-<scope> and briefed through a file under .orchestrator/work/.
-  ["story/x","Agent: a named, briefed builder passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: BRIEF. Story ACC-1."),"",0,"","Agent"],
-  ["story/x","Agent: a builder named by its task is blocked",agentCall("orchestrator:builder","Implement login","Brief: BRIEF"),"",2,"builder-<scope>","Agent"],
-  ["story/x","Agent: a role name alone is blocked",agentCall("orchestrator:reviewer","reviewer","Brief: BRIEF"),"",2,"reviewer-<scope>","Agent"],
-  ["story/x","Agent: another role's name is blocked",agentCall("orchestrator:reviewer","builder-ACC-1","Brief: BRIEF"),"",2,"reviewer-<scope>","Agent"],
-  ["story/x","Agent: a prompt without a brief is blocked",agentCall("orchestrator:builder","builder-ACC-1","Implement ACC-1 from the story."),"",2,"needs its brief","Agent"],
-  ["story/x","Agent: a brief that does not exist is blocked",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/zz/brief.md"),"",2,"needs its brief","Agent"],
-  ["story/x","Agent: a folder is not a brief",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/acc-1"),"",2,"needs its brief","Agent"],
-  ["story/x","Agent: a relative brief path passes",agentCall("orchestrator:builder","builder-ACC-1","Read .orchestrator/work/acc-1/brief.md first."),"",0,"","Agent"],
-  ["story/x","Agent: a brief path with spaces passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: C:/Users/Some One/My Code/x/.orchestrator/work/acc-1/brief.md."),"",0,"","Agent"],
-  ["story/x","Agent: a brief path with backslashes passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: C:\\x\\.orchestrator\\work\\acc-1\\brief.md"),"",0,"","Agent"],
-  ["worktree","Agent: from a worktree, the brief in the main checkout passes",agentCall("orchestrator:builder","builder-ACC-1","Brief: .orchestrator/work/acc-1/brief.md"),"",0,"","Agent","wt-owner"],
-  ["story/x","Agent: a project agent from .claude/agents is held too",agentCall("inspector","check the frames","Brief: BRIEF"),"",2,"inspector-<scope>","Agent"],
-  ["story/x","Agent: a named, briefed project agent passes",agentCall("inspector","inspector-home","Brief: BRIEF"),"",0,"","Agent"],
-  ["rolesStory","Agent: a role named in .orchestrator.json roles is held too",agentCall("auditor","audit","x"),"",2,"auditor-<scope>","Agent"],
+  // Delegation: any agent may be launched, within the machine's limits; a role agent launches none.
+  ["story/x","Agent: a builder needs no brief file",agentCall("orchestrator:builder","Build ACC-1","Build story ACC-1."),"",0,"","Agent"],
+  ["story/x","Task: the older tool name passes too",agentCall("orchestrator:builder","Build ACC-1","x"),"",0,"","Task"],
   ["story/x","Agent: general-purpose passes untouched",agentCall("general-purpose","Find the config","Look around."),"",0,"","Agent"],
   ["story/x","Agent: Explore passes untouched",agentCall("Explore","search","x"),"",0,"","Agent"],
   ["story/x","Agent: no subagent_type passes untouched",agentCall("","search","x"),"",0,"","Agent"],
   ["story/x","Agent: another plugin's agent passes untouched",agentCall("other:helper","x","y"),"",0,"","Agent"],
-  ["story/x","Task: the older tool name is held too",agentCall("orchestrator:builder","do it","Brief: BRIEF"),"",2,"builder-<scope>","Task"],
   ["story/x","Agent: a role agent never launches another",agentCall("general-purpose","x","y"),"orchestrator:designer",2,"never launch","Agent"],
   // Every role edits with Edit or Write, never sed -i.
   ["story/x","builder: sed -i is blocked","sed -i 's/a/b/' README.md","orchestrator:builder",2,"never with sed -i"],
@@ -598,8 +581,8 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
     : tool === "EnterWorktree" ? { hook_event_name: "PreToolUse", tool_name: "EnterWorktree", tool_input: { path: dirs[command] } }
     : tool.startsWith("SessionStart:") ? { hook_event_name: "SessionStart", source: tool.slice(13) }
     : tool === "Write" ? { hook_event_name: "PreToolUse", tool_name: "Write", tool_input: { file_path: path.resolve(dirs[branch], command), content: "x" } }
-    : tool === "Agent" || tool === "Task" ? { hook_event_name: "PreToolUse", tool_name: tool, tool_input: JSON.parse(command.replace("BRIEF", path.join(dirs[branch], ".orchestrator/work/acc-1/brief.md").split(path.sep).join("/"))) }
-    : tool === "Agent" || tool === "Task" ? { hook_event_name: "PreToolUse", tool_name: tool, tool_input: JSON.parse(command.replace("BRIEF", path.join(dirs[branch], ".orchestrator/work/acc-1/brief.md").split(path.sep).join("/"))) }
+    : tool === "Agent" || tool === "Task" ? { hook_event_name: "PreToolUse", tool_name: tool, tool_input: JSON.parse(command) }
+    : tool === "Agent" || tool === "Task" ? { hook_event_name: "PreToolUse", tool_name: tool, tool_input: JSON.parse(command) }
     : tool === "Skill" ? { hook_event_name: "PreToolUse", tool_name: "Skill", tool_input: { skill: command } }
     : { hook_event_name: "PreToolUse", tool_name: tool, tool_input: { command } };
   const input = { ...event, cwd: dirs[branch], session_id: session, ...(agent ? { agent_type: agent, agent_id: "a1" } : {}) };
@@ -708,6 +691,38 @@ for (let [branch, title, command, agent, exit, msg, tool = "Bash", session = `t$
   writeFileSync(path.join(dir, "checks", "slot-0"), JSON.stringify({ pid: 999999, at: Date.now() }));
   expect("capacity: a builder's stop check runs with the worker cap, past a dead slot", send("8,1", { hook_event_name: "SubagentStop" }, "orchestrator:builder", "b1"), 0);
   expect("capacity: the slot is released after the check", { status: existsSync(path.join(dir, "checks", "slot-0")) ? 1 : 0, stdout: "", stderr: "" }, 0);
+}
+// A workflow agent delivers through StructuredOutput: the stop checks run there, because a stop hook no longer holds it.
+{
+  const d = repo("story/deliver", { git: { protectedBranches: ["main"] }, storiesDir: "product", verify: { onBuilderStop: ["node -e \"process.exit(require('fs').existsSync('red') ? 3 : 0)\""] } }, "deliver");
+  const g = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const send = (event, agent = "orchestrator:builder", id = "d1", mem = "64,48") => spawnSync("node", [G], { input: JSON.stringify({ cwd: d, session_id: "deliver", ...(agent ? { agent_type: agent, agent_id: id } : {}), ...event }), encoding: "utf8", timeout: 20000, env: { ...process.env, CLAUDE_PROJECT_DIR: d, ORCHESTRATOR_RUNTIME_DIR: path.join(base, "deliver-runtime"), ORCHESTRATOR_MEMORY_GB: mem } });
+  const deliver = (status, commit = g("rev-parse", "HEAD")) => ({ hook_event_name: "PreToolUse", tool_name: "StructuredOutput", tool_input: { status, commit } });
+  const expect = (title, r, exit, msg) => {
+    const out = r.stderr + r.stdout, ok = r.status === exit && (!msg || out.includes(msg));
+    if (!ok) fail++;
+    extra++;
+    console.log(`${ok ? "ok  " : "FAIL"} ${title}  (exit ${r.status}, want ${exit})${ok ? "" : "  " + out.slice(0, 200).replace(/\n/g, " ")}`);
+  };
+  writeFileSync(path.join(d, "red"), "x");
+  expect("deliver: DONE on a red check is blocked", send(deliver("DONE")), 2, "deliver status BLOCKED");
+  expect("deliver: and blocked again, not let go on the retry", send(deliver("DONE")), 2, "failed");
+  expect("deliver: BLOCKED on a red check passes", send(deliver("BLOCKED")), 0);
+  expect("deliver: the stop after a delivery does not repeat the checks", send({ hook_event_name: "SubagentStop" }), 0);
+  expect("deliver: a later stop checks again", send({ hook_event_name: "SubagentStop" }), 2, "failed");
+  expect("deliver: a reviewer's result is not held to the checks", send(deliver("DONE"), "orchestrator:reviewer", "d2"), 0);
+  rmSync(path.join(d, "red"));
+  expect("deliver: DONE on green passes", send(deliver("DONE")), 0);
+  expect("deliver: a commit that is not HEAD is blocked", send(deliver("DONE", "abcdef1")), 2, "commit must be HEAD");
+  expect("deliver: an empty commit is blocked", send(deliver("DONE", "")), 2, "commit must be HEAD");
+  writeFileSync(path.join(d, "tests/a.test.js"), "weaker");
+  expect("deliver: a changed locked test is blocked, whatever the status", send(deliver("BLOCKED")), 2, "locked");
+  expect("deliver: the main session's own structured output passes", send(deliver("DONE"), ""), 0);
+  const flow = (args, name = "orchestrator:build-stories") => ({ hook_event_name: "PreToolUse", tool_name: "Workflow", tool_input: { name, args } });
+  expect("workflow: lanes within the limit pass", send(flow({ lanes: 3, readers: 2 }), "", "", "16,12"), 0);
+  expect("workflow: lanes past the limit are blocked", send(flow({ lanes: 4, readers: 2 }), "", "", "16,12"), 2, "lanes: 3");
+  expect("workflow: arguments as a string are read too", send(flow('{"lanes":9}'), "", "", "16,12"), 2, "lanes: 3");
+  expect("workflow: another workflow passes untouched", send(flow({ lanes: 9 }, "deep-research"), "", "", "16,12"), 0);
 }
 rmSync(base, { recursive: true, force: true });
 console.log(fail ?`${fail} of ${cases.length + extra} failed` : `all ${cases.length + extra} passed`);

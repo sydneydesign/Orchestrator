@@ -150,7 +150,7 @@ if (SUMMARY) {
   if (unusedWorktrees.length) parts.push(`${unusedWorktrees.length} unused agent worktree(s)`);
   if (strayBranches.length) parts.push(`${strayBranches.length} leftover agent branch(es)`);
   if (caches.length) parts.push(`${caches.length} cache folder(s)`);
-  if (parts.length) process.stdout.write(`Left from earlier blocks: ${parts.join(", ")}. If no block is in progress, run the tidy step of the close (§9).`);
+  if (parts.length) process.stdout.write(`Left from earlier blocks: ${parts.join(", ")}. If no block is in progress, run the tidy step of the close.`);
   process.exit(0);
 }
 

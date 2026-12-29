@@ -7,7 +7,7 @@
 
 import { execFileSync, execSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,7 +96,9 @@ const holdsLocked = (rel) => rel === "" || [...locked].some((l) => l.startsWith(
 const BREAKER_REL = key(`${STATE}/work/breaker.json`);
 // The record of where each run of a role with paths started, too.
 const RUNS_REL = key(`${STATE}/work/runs.json`);
-const touchesBreaker = (rel, removes) => inSubagent && [BREAKER_REL, RUNS_REL].some((g) => rel === g || (removes && (rel === "" || g.startsWith(rel + "/"))));
+// And the record of what a workflow agent delivered (the stop checks, below).
+const DELIVERED_REL = key(`${STATE}/work/delivered.json`);
+const touchesBreaker = (rel, removes) => inSubagent && [BREAKER_REL, RUNS_REL, DELIVERED_REL].some((g) => rel === g || (removes && (rel === "" || g.startsWith(rel + "/"))));
 const storiesRel = config.storiesDir ? key(path.join(config.storiesDir, "stories")) + "/" : null;
 const mapRel = config.storiesDir ? key(path.join(config.storiesDir, "map.md")) : null;
 
@@ -297,11 +299,11 @@ if (input.hook_event_name === "SessionStart") {
   const procedure = typeof config.procedure === "string" && config.procedure.trim()
     ? ` Right after orchestrate, load the project's procedure at ${path.join(root, config.procedure)} and follow it too: where its rules conflict with the plugin's, the project's rules win.` : "";
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart",
-    additionalContext: "This project uses orchestrator. You are an orchestrator: load the orchestrator:orchestrate skill before any work and follow it. Delegate through the Agent tool (references/harness.md). Other sessions may orchestrate this repository at the same time, each on its own topic."
+    additionalContext: "This project uses orchestrator: load the orchestrator:orchestrate skill before you change anything. Other sessions may work in this repository at the same time, each on its own topic."
       + procedure
       + (ledger ? ` The shared ledger is ${ledger}: read it, and keep your own section current.` : "")
       + where + busy + off + legacy + unset + (debt ? ` ${debt}` : "")
-      + ` ${describe(capacity())} The guard holds launches to these limits; run verify.all through \`node "${CAPACITY}" run "<command>"\`.` } }));
+      + ` ${describe(capacity())} The guard holds you to these limits; run verify.all through \`node "${CAPACITY}" run "<command>"\`.` } }));
   process.exit(0);
 }
 
@@ -321,12 +323,11 @@ if (input.hook_event_name === "PreToolUse" && input.tool_name === "Skill" && tak
   if (inSubagent) block(`you are ${agentType}, not the orchestrator. Follow your brief; report NEEDS_CONTEXT when it does not cover something.`);
 }
 
-// ---------- PreToolUse: a delegation to a role is named and briefed (skill §3-§4)
-// Agent, and Task, its older name. A role is a plugin agent (orchestrator:<role>), a project agent (.claude/agents/<role>.md)
-// or a name in .orchestrator.json → roles. Built-in agents (general-purpose, Explore, Plan...) pass untouched.
+// ---------- PreToolUse: agent launches stay within this machine's limits (capacity.mjs)
+// Agent, and Task, its older name. A resumed agent (SendMessage) is no launch. (7 builders and 3 reviewers once ran at once.)
 
 if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.tool_name)) {
-  if (inSubagent) block(`role agents never launch other agents. Report what you need, and the orchestrator delegates it.`);
+  if (inSubagent) block(`role agents never launch other agents. Say what you need in your result.`);
   const type = String(input.tool_input?.subagent_type ?? "");
   const m = /^([^:]+):(.+)$/.exec(type);
   const role = m ? m[2] : type;
@@ -334,25 +335,23 @@ if (input.hook_event_name === "PreToolUse" && ["Agent", "Task"].includes(input.t
   const bases = [...new Set([root, main, process.env.CLAUDE_PROJECT_DIR, cwd].filter(Boolean).map((b) => path.resolve(b)))];
   const projectAgent = !m && Boolean(type) && !/[\\/]/.test(type) && bases.some((b) => existsSync(path.join(b, ".claude", "agents", `${type}.md`)));
   const isRoleAgent = Boolean(type) && ((m ? m[1] === "orchestrator" : projectAgent) || Object.hasOwn(config.roles ?? {}, role));
-  // Every launch, a built-in agent's too, counts against this machine's limits (capacity.mjs). A resumed agent
-  // (SendMessage) is no launch. (7 builders and 3 reviewers once ran at once.)
   const roleReadOnly = typeof config.roles?.[role]?.readOnly === "boolean" ? config.roles[role].readOnly
     : isRoleAgent && ["reviewer", "researcher", "designer"].includes(role);
   const kind = kindOf(type || "general-purpose", roleReadOnly);
   const cap = capacity(), running = liveCounts()[kind], limit = kind === "writer" ? cap.writers : cap.readers;
   if (running >= limit) block(`${running} ${kind === "writer" ? "writing" : "reading"} agents already run on this machine, and its limit is ${limit}. ${describe(cap)} Wait for one to report, then launch. An agent that ended without a report (TaskStop, a crash) still counts for up to 30 minutes: \`node "${CAPACITY}" list\` shows them, and \`node "${CAPACITY}" forget <agent id>\` drops one.`);
-  if (!isRoleAgent) { addPending(kind, type || "general-purpose"); process.exit(0); }
-  const name = String(input.tool_input?.description ?? "").trim();
-  const esc = role.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (!new RegExp(`^${esc}-[\\w.-]+$`).test(name)) block(`name the agent \`${role}-<scope>\` in the Agent tool's description (for example \`${role}-ACC-002\`), not \`${name}\`. The scope is the story ID or a short topic (skill §3).`);
-  // The brief: a file under .orchestrator/work/ named in the prompt, as written (a path with spaces too) or
-  // relative to the repository, the main checkout or the session's folder.
-  const prompt = String(input.tool_input?.prompt ?? "");
-  const tails = [...prompt.matchAll(/(?:^|[\s\\/"'`(])\.(?:orchestrator|orquestador)[\\/]work[\\/]([^\s"'`<>|*?]+)/g)].map((x) => x[1].replace(/[.,;:)\]]+$/, "").replace(/\\/g, "/"));
-  const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
-  const found = tails.some((t) => bases.some((b) => isFile(path.join(b, STATE, "work", t))));
-  if (!found) block(`${name} needs its brief: write it to ${STATE}/work/<scope>/brief.md, then pass that file's absolute path in the prompt (skill §4).`);
-  addPending(kind, type);
+  addPending(kind, type || "general-purpose");
+  process.exit(0);
+}
+
+// A workflow starts its agents itself, past the check above: the plugin's own one takes its limits as arguments.
+if (input.hook_event_name === "PreToolUse" && input.tool_name === "Workflow") {
+  if (/(^|:)build-stories$/.test(String(input.tool_input?.name ?? ""))) {
+    let a = input.tool_input?.args;
+    if (typeof a === "string") { try { a = JSON.parse(a); } catch { a = null; } }
+    const cap = capacity();
+    if (a?.lanes > cap.writers || a?.readers > cap.readers) block(`${describe(cap)} Launch again with lanes: ${cap.writers} and readers: ${cap.readers} at most.`);
+  }
   process.exit(0);
 }
 
@@ -1137,11 +1136,11 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
       const outside = targets.find((t) => t.includes("$") || (lostDir && !path.isAbsolute(t)) || readOnlyBlocks(path.resolve(here, t)));
       if (outside) block(`${agentType} is read-only. It writes only its report under .orchestrator/work/, and scratch files in the temp folder (not ${outside}${outside.includes("$") ? ": write the full path, not a variable the guard cannot resolve" : ""}).`);
     }
-    // Every role (skill §4, the brief's fixed lines): Edit or Write, never sed -i; no server or service of its own.
+    // Every role: Edit or Write, never sed -i; no server or service of its own.
     if (inSubagent) {
       const at = tokens.findIndex((t, i) => /^g?sed$/.test(progName(t)) && (i === 0 || /^(xargs|gxargs|find|parallel)$/.test(progName(tokens[0]))));
       if (at >= 0 && tokens.slice(at + 1).some((t) => /^-[A-Za-z]*i/.test(t) || /^--in-place(=|$)/.test(t))) block("role agents edit files with Edit or Write, never with sed -i: GNU and BSD sed read -i differently.");
-      if (startsService(tokens)) block(`role agents never start a server or service (\`${tokens.join(" ").slice(0, 80)}\`). Use the server on your brief's Server: line; if it says none, report BLOCKED and name the server you need. The orchestrator starts shared services.`);
+      if (startsService(tokens)) block(`role agents never start a server or service (\`${tokens.join(" ").slice(0, 80)}\`). Use the running server your prompt names; if it names none, report BLOCKED and say which one you need.`);
     }
   }
   if (rewriteReason) block(rewriteReason);
@@ -1153,15 +1152,28 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
 // ---------- Stop and SubagentStop: the builder, and each role with verifyOnStop, does not stop on red
 // SubagentStop fires for a Claude Code subagent. In the orchestrator's own session there is no role,
 // so Stop exits at once.
+// A workflow agent hands in its result through StructuredOutput, and Claude Code then lets it end even when a stop hook
+// blocks. So the same checks run on that call. The agent gets out of a red check only by delivering a status other than DONE.
 
-if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop") {
+const delivering = input.hook_event_name === "PreToolUse" && input.tool_name === "StructuredOutput";
+if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop" || (delivering && inSubagent)) {
+  const status = delivering ? input.tool_input?.status : undefined;
+  // The agent already heard the check once, or says itself that the work is not done.
+  const released = delivering ? typeof status === "string" && status !== "DONE" : Boolean(input.stop_hook_active);
+  const deliveredPath = path.join(root, STATE, "work", "delivered.json");
   // A stop that lets the agent go frees its place on the machine. A blocked stop keeps it at work.
-  if (inSubagent && input.agent_id) process.on("exit", (code) => { if (code === 0) forgetAgent(String(input.agent_id)); });
+  if (!delivering && inSubagent && input.agent_id) process.on("exit", (code) => { if (code === 0) forgetAgent(String(input.agent_id)); });
   // A clean stop ends the round: a resumed agent's next round starts from the HEAD it left.
-  const finish = () => { recordRunStart(true); process.exit(0); };
+  const finish = () => {
+    if (delivering) { try { mkdirSync(path.dirname(deliveredPath), { recursive: true }); writeFileSync(deliveredPath, JSON.stringify({ [runId]: true })); } catch { /* the stop repeats the checks */ } }
+    else recordRunStart(true);
+    process.exit(0);
+  };
   // A detached HEAD holds commits no branch carries: the merge of the branch would bring none of them.
-  if (inSubagent && !readOnlyRole && !input.stop_hook_active && detached(root)) block("HEAD is detached: your commits are on no branch. Do not move HEAD yourself. Report BLOCKED with the output of `git log --oneline -3`.");
+  if (inSubagent && !readOnlyRole && !released && detached(root)) block("HEAD is detached: your commits are on no branch. Do not move HEAD yourself. Report BLOCKED with the output of `git log --oneline -3`.");
   if (!gatedRole && !roleRules) process.exit(0);
+  // Its delivery passed these checks a moment ago.
+  if (!delivering && runId) { try { if (JSON.parse(readFileSync(deliveredPath, "utf8"))[runId]) { unlinkSync(deliveredPath); finish(); } } catch { /* nothing delivered */ } }
   const spec = (list) => list.map((p) => (FOLD ? `:(icase)${p}` : p));
   const lockSet = spec([...lockedPaths, ...lockedReal, `${STATE}/locked-tests.txt`]);
   const run = (a) => { try { return execFileSync("git", a, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
@@ -1169,7 +1181,7 @@ if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop"
   // A role held to its paths: by content, whatever tool wrote the file. Uncommitted files, and the commits this run
   // made since it started (a commit by path or through a script passes the commit check). Only the run's own commits
   // count, never the orchestrator's between rounds.
-  if (roleRules && !input.stop_hook_active) {
+  if (roleRules && !released) {
     // Untrimmed: a porcelain line opens with a space when only the worktree changed.
     let status = "";
     try { status = execFileSync("git", ["-c", "core.quotepath=off", "status", "--porcelain", "--untracked-files=all"], { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString(); } catch { /* not a repository */ }
@@ -1182,7 +1194,7 @@ if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop"
   }
   if (!gatedRole) finish();
   // Content, not command shape: whatever tool changed a locked file, the story files or the lock
-  // list, the difference from HEAD shows it. This check ignores stop_hook_active: the builder
+  // list, the difference from HEAD shows it. This check ignores a release: the builder
   // restores the files (git restore <file>) or stops for good only by reporting BLOCKED.
   const changed = names(["diff", "--name-only", "HEAD", "--", ...lockSet, ...spec(storiesRel ? [storiesRel, mapRel] : [])]);
   if (changed.length) block(`these locked or orchestrator-owned files differ from HEAD: ${changed.join(", ")}. Restore them with \`git restore <file>\`, then report what you needed to change them for.`);
@@ -1190,8 +1202,10 @@ if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop"
   // lock, so the last commit that touched the lock list is the base the locked files must still match.
   const base = run(["log", "-1", "--format=%H", "--", `${STATE}/locked-tests.txt`]);
   const committed = base ? names(["diff", "--name-only", base, "HEAD", "--", ...lockSet]) : [];
-  if (committed.length && !input.stop_hook_active) block(`locked files were committed after the lock (${base.slice(0, 7)}): ${committed.join(", ")}. Do not undo it yourself. Report BLOCKED and name these files and the commit.`);
-  if (input.stop_hook_active) finish(); // One retry for the verification commands; then the builder reports honestly.
+  if (committed.length && !released) block(`locked files were committed after the lock (${base.slice(0, 7)}): ${committed.join(", ")}. Do not undo it yourself. Report BLOCKED and name these files and the commit.`);
+  // The next agent starts from the commit this one names: it must be the one that holds the work.
+  if (delivering && !released && "commit" in (input.tool_input ?? {}) && run(["rev-parse", "--verify", "--quiet", `${String(input.tool_input.commit).replace(/[^0-9a-f]/gi, "") || "none"}^{commit}`]) !== run(["rev-parse", "HEAD"])) block(`commit must be HEAD (${run(["rev-parse", "HEAD"])}) once your work is committed. Commit it, then deliver that hash.`);
+  if (released) finish(); // One retry for the verification commands; then the builder reports honestly.
   const deadline = Date.now() + 1000 * 1000; // Stay inside the hook timeout in hooks.json.
   const checks = config.verify?.onBuilderStop ?? [];
   // The checks wait for a free slot on this machine, and the test runner gets the worker cap (capacity.mjs).
@@ -1205,7 +1219,7 @@ if (input.hook_event_name === "SubagentStop" || input.hook_event_name === "Stop"
     try { execSync(c, { cwd: root, stdio: ["ignore", "pipe", "pipe"], timeout: left, maxBuffer: 64 * 1024 * 1024, env }); }
     catch (e) {
       const out = `${e.stdout ?? ""}${e.stderr ?? ""}`.split(/\r?\n/).slice(-40).join("\n");
-      block(`\`${c}\` failed. Fix it, or report it as ❌ with this output:\n${out}`);
+      block(`\`${c}\` failed. Fix it, or ${delivering ? "deliver status BLOCKED" : "report it as ❌"} with this output:\n${out}`);
     }
   }
   finish();

@@ -8,7 +8,7 @@
     {
       "name": "orchestrator",
       "source": "./",
-      "description": "Orchestrated product work: an orchestrating main session, role agents, verifiable user stories and a guard hook."
+      "description": "User stories with verifiable criteria, a workflow that builds and reviews them, and a guard hook."
     }
   ]
 }

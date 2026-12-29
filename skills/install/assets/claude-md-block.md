@@ -1,7 +1,7 @@
 <!-- ORCHESTRATOR:START -->
 ## Orchestrated work (orchestrator)
 
-This project uses the orchestrator plugin. Every main session, in the main checkout or in any worktree, follows the `orchestrator:orchestrate` skill. Stories follow the `orchestrator:stories` skill.
+This project uses the orchestrator plugin. Load the `orchestrator:orchestrate` skill before you change anything. Stories follow `orchestrator:stories`; `/orchestrator:build` builds several.
 
 - **Product state:** `{{STORIES_DIR}}/map.md` (generated). Stories: `{{STORIES_DIR}}/stories/`. Decisions: `{{STORIES_DIR}}/decisions/`.
 - **Plugs:** `.orchestrator.json`. **Ledger:** shared by every session, outside git; the session start names its path. **Locked tests:** `.orchestrator/locked-tests.txt`.
@@ -9,7 +9,6 @@ This project uses the orchestrator plugin. Every main session, in the main check
 - **Tests cannot prove:** {{RUNNER_LIMIT}} The human reviews these.
 - **Test naming:** {{TEST_NAMING_CONVENTION}}
 - **Seams:** {{SEAMS_ONE_LINE_EACH}}
-- **Delegation:** {{HARNESS_STATUS: Agent-tool subagents; the browser tool for UI checks, or none. Measured on this machine: ...}}
 - **Hooks on this machine:** {{HOOKS_STATUS}}
 <!-- ORCHESTRATOR:END -->
 

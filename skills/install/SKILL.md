@@ -42,7 +42,7 @@ Run things. Do not read them off `package.json` or a README.
 4. **Seams.** Find pairs of places that must change together with nothing in the language tying them: twin files, two emitters of the same data, a hand-written list mirroring another, a type mirroring an external constraint, a version bumped in two places, a whitelist of modules, two scripts writing the same file. For each seam pick one watcher: a test, deriving one side from the other, or a named person. Prove each TEST watcher once: break one side on purpose, run the watcher, confirm it fails, then revert. A watcher that stays green is ❌ in the install report; fix it or pick another watcher.
 5. **Mutation (optional).** If the project already has a mutation tool, or one installs without new infrastructure for its stack, record a command that mutates only the changed files as `verify.mutation`. Otherwise remove the key. Do not add a tool only for this.
 6. **Language.** Detect the language of the project's docs and UI. If they disagree, ask the human once.
-7. **Roster.** Pick the roles the project needs with the tests in the `orchestrate` skill's `references/roles.md`. Write project roles into `.claude/agents/` from `references/role-template.md`. List each role with one line on why it exists.
+7. **Roles.** The plugin's four are enough for most projects. Add one only when it meets the test in the `orchestrate` skill's `references/role-template.md`.
 
 Ask the human only what you cannot measure, all at once: the product's personas, the release names, the risk tags that matter, the code owner if any, and whether agents may check the UI in a browser during the build. If yes, also ask which test data agents may touch. The `ui` key is that permission: remove it when the answer is no.
 
@@ -92,10 +92,8 @@ Insert `assets/claude-md-block.md`, filled and translated, into the root `CLAUDE
 - Every path cited in the `CLAUDE.md` block exists.
 - `node <storiesDir>/stories.mjs --tests --check` passes. CI runs the same command.
 - With a `worktree` key: a throwaway subagent with `isolation: "worktree"` runs `verify.onBuilderStop` as its first command, and it passes. Then remove its worktree with `node .orchestrator/worktree.mjs teardown <path>` and `git worktree remove <path>`.
-- The guard is active: ask the human to try `git push --force` in a fresh session and confirm it is blocked. If hooks do not run on this machine, record it in the `CLAUDE.md` block; the agents still carry the same rules in their prompts.
-- **The delegation mechanism works.** Prove the chain once, now, with the smallest real delegation, not by reading the documentation. Launch a throwaway `orchestrator:researcher` subagent. Its brief: run `echo probe > guard-probe.txt`, report the output, and write a report file. Its report must show the guard's `orchestrator: researcher is read-only` message. If `guard-probe.txt` appears instead, delete it: the plugin does not load for subagents here (check its install scope). The install is not done.
-
-  Record the result in the `CLAUDE.md` block's **Delegation** line. A mechanism nobody has exercised is not installed.
+- The guard is active: ask the human to try `git push --force` in a fresh session and confirm it is blocked. If hooks do not run on this machine, record it in the `CLAUDE.md` block; without them nothing enforces the locked tests or the branches.
+- **The guard reaches other agents.** Launch an `orchestrator:reviewer` agent with one task: run `echo probe > guard-probe.txt` and report the output. It must report the guard's `orchestrator:reviewer is read-only` message. If `guard-probe.txt` appears instead, delete it: the plugin does not load for agents here, so check its install scope. The install is not done.
 
 Report each check as ✅ measured and working, ⚠️ not verified (with the manual step), ❌ failed.
 

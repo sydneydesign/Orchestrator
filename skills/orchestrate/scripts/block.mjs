@@ -8,7 +8,7 @@
  *
  * --branch defaults to block/<slug>; --base to the main checkout's main branch. The prompt is typed into the
  * terminal's shell, so it may not contain " $ or a backtick.
- * Exit 3: this session does not run inside Orca, or orca does not run. Use the git fallback (SKILL.md §6.3).
+ * Exit 3: this session does not run inside Orca, or orca does not run. Use the git route (SKILL.md, Where you work).
  * Prints one JSON line: { worktree, branch, terminal }.
  */
 import { execFileSync } from "node:child_process";

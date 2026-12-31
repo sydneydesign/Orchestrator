@@ -674,11 +674,12 @@ function checkGit(args) {
       // The orchestrator merges into a protected branch with the product owner's click on this prompt, never by
       // asking them to type the command. A fast-forward pull only brings the remote's commits, and --abort
       // undoes. Rebase, cherry-pick, am and revert write commits of their own there: blocked.
-      // (Otherwise the human types every merge into main, even the smallest.)
+      // (Otherwise the human types every merge into main, even the smallest.) git.confirmMerge: false drops the
+      // prompt where the human's yes in the chat is enough: they answered the same question twice.
       const undoes = has(/^--(abort|quit)$/);
       if (restricted() || !["merge", "pull"].includes(sub)) block(`git ${sub} on ${b} is blocked. Merging into ${b} is the orchestrator's, with the product owner's confirmation.`);
       // A plain git pull --ff-only brings the branch's own upstream; one that names a source can bring any branch.
-      else if (!undoes && !(sub === "pull" && has(/^--ff-only$/) && rest.every((x) => /^-/.test(x)))) confirm(`merging into ${b} is the product owner's call. Confirm they accepted what this merge brings.`);
+      else if (!undoes && !(sub === "pull" && has(/^--ff-only$/) && rest.every((x) => /^-/.test(x))) && git.confirmMerge !== false) confirm(`merging into ${b} is the product owner's call. Confirm they accepted what this merge brings.`);
     }
   }
   // The human's checkout stays on the protected branch: the human merges from it, and a session that moves it
@@ -738,6 +739,8 @@ function checkGit(args) {
     if (restricted()) block("role agents never move a protected branch. The orchestrator merges, with the product owner's confirmation.");
     confirm("this moves a protected branch: it is a merge. Confirm the product owner accepted what it brings.");
   }
+  // Deleting a branch on the remote asks whatever git.allowPush says, as the gh api route does.
+  if (sub === "push" && (has(/^(--delete|-d|--mirror|--prune)$/) || has(/^:./))) confirm("deleting a branch on the remote is the product owner's call. Confirm they asked for it.");
   if (sub === "add" && broadAddBlocked && rest.some((a) => /^(-A|--all|-u|--update|\.|\.\/|:\/|\*)$/.test(a))) {
     block("broad `git add` is blocked. Stage the story's files by name.");
   }

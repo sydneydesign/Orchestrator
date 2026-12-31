@@ -9,7 +9,7 @@ A Claude Code plugin for product work with agents. User stories define "done", y
 - **Audits the joined work.** Judges look at how the stories fit together, the real screens against the design, and the texts against the copy document.
 - **Asks for evidence.** Each acceptance criterion carries a marker: a passing test, a dated manual check, or `[unverified]`. A validator computes the story's status from them.
 - **Locks acceptance tests.** Tests come first. Once they pass and are locked, the guard stops agents from changing them.
-- **Enforces git and role rules in code.** The guard blocks force pushes, commits on protected branches and writes from read-only roles. It asks you before a merge.
+- **Enforces git and role rules in code.** The guard blocks force pushes, commits on protected branches and writes from read-only roles. It asks you before a merge, unless the project sets `git.confirmMerge` to `false`.
 - **Sizes parallel work to the machine.** The number of agents and heavy checks follows the available memory.
 - **Asks you only what a person must decide:** product calls, irreversible actions, what tests cannot prove, and final acceptance.
 

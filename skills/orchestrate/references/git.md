@@ -10,11 +10,11 @@
 ## Push and remote
 
 - Push only when the human asks. When the human says "commit and push", do both: a commit alone is half the request.
-- Role agents never push; the guard blocks it. When the human asks, run the push yourself. With `git.allowPush: false` the guard makes Claude Code ask the human to confirm each push.
+- Role agents never push; the guard blocks it. When the human asks, run the push yourself. With `git.allowPush: false` the guard makes Claude Code ask the human to confirm each push. Deleting a branch on the remote always asks.
 
 ## Merging into the main branch
 
-- Merge accepted work into a protected branch once per block, at the close, not per story: small things ride along instead of each asking the human. In a project without pull requests, merge it yourself with `git merge --no-ff`. The guard makes Claude Code ask the human to confirm it, and so for every `gh pr merge`; that prompt is their consent. Run the command and let them approve it. Never hand the command back to the human to type. (the human typed every merge into main, even the smallest.)
+- Merge accepted work into a protected branch once per block, at the close, not per story: small things ride along instead of each asking the human. In a project without pull requests, merge it yourself with `git merge --no-ff`. The guard makes Claude Code ask the human to confirm it, and so for every `gh pr merge`; that prompt is their consent. Run the command and let them approve it. With `git.confirmMerge: false` there is no prompt for `git merge`: their yes in the chat is the consent, so never merge without it, and quote it in the merge commit. Never hand the command back to the human to type. (the human typed every merge into main, even the smallest.)
 - Merge earlier only when the human asks, or when someone else needs the work now.
 
 ## Pull requests

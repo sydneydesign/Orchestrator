@@ -22,6 +22,7 @@
   "git": {
     "protectedBranches": ["main", "master"],
     "allowPush": true,
+    "confirmMerge": true,
     "blockBroadAdd": true,
     "codeOwner": "{{CODE_OWNER or null}}",
     "mergeMethod": "merge"

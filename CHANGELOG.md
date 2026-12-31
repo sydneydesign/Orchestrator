@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — 2026-12-31
+
+A project can drop the second question before a merge.
+
+- `git.confirmMerge: false` in `.orchestrator.json`: the guard no longer asks before `git merge` or `git pull` on a protected branch. In one session of December 2026 the human answered 19 prompts for merges and pushes they had just approved in the chat. Without the key nothing changes.
+- With it, role agents still cannot merge or push. A commit, a rebase and a force push there stay blocked. `gh pr merge`, an approval, and any other way to move a protected branch still ask.
+- Guard: `git push --delete`, `-d`, `--mirror`, `--prune` and `git push <remote> :<branch>` ask with any `git.allowPush`, as the `gh api` route already did. An agent deleted a branch on the remote inside a cleanup command on 2026-12-30; only `allowPush: false` made it ask.
+
 ## 1.0.0 — 2026-12-29
 
 The session does the work, and a script coordinates agents only when that pays. Claude Code now has dynamic workflows, and its guidance is that handing a task to an agent does not improve the answer: a fresh judge and parallel work do.

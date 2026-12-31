@@ -25,6 +25,8 @@ const repo = (branch, config = { git: { protectedBranches: ["main"] } }, name = 
   return d;
 };
 const dirs = { main: repo("main"), "story/x": repo("story/x") };
+// A project where the human's yes in the chat is enough for a merge and a push.
+dirs.once = repo("main", { git: { protectedBranches: ["main"], allowPush: true, confirmMerge: false } }, "once");
 // A linked worktree of the main repository, on a branch of its own (Orca's default naming), and a main
 // checkout that a session moved off main.
 dirs.worktree = path.join(base, "linked");
@@ -225,6 +227,19 @@ const cases = [
   ["story/x","orchestrator: deleting a branch ref asks, not as a merge","gh api -X DELETE repos/o/r/git/refs/heads/story/x","",0,"moving or deleting a branch"],
   ["main","orchestrator: git merge on main asks","git merge --no-ff story/x","",0,"\"ask\""],
   ["main","builder: git merge on main is blocked","git merge story/x","orchestrator:builder",2,"is blocked"],
+  ["once","confirmMerge false: git merge on main passes","git merge --no-ff story/x","",0,""],
+  ["once","confirmMerge false: merge and push in one command pass","git merge --no-ff story/x && git push origin main","",0,""],
+  ["once","confirmMerge false: a role still cannot merge","git merge story/x","orchestrator:builder",2,"is blocked"],
+  ["once","confirmMerge false: a role still cannot push","git push origin main","orchestrator:builder",2,"never push"],
+  ["once","confirmMerge false: git rebase on main is still blocked","git rebase story/x","",2,"is blocked"],
+  ["once","confirmMerge false: a commit on main is still blocked","git commit -m x","",2,"commits on main"],
+  ["once","confirmMerge false: a force push is still blocked","git push --force origin main","",2,"force push"],
+  ["once","confirmMerge false: moving main without a merge still asks","git branch -f main story/x","",0,"moves a protected branch"],
+  ["once","confirmMerge false: gh pr merge still asks","gh pr merge 5 --merge","",0,"\"ask\""],
+  ["once","allowPush true: a pushed tag passes","git push origin v1","",0,""],
+  ["once","allowPush true: push --delete asks","git push origin --delete story/x","",0,"deleting a branch"],
+  ["once","allowPush true: push -d asks","git push -d origin story/x","",0,"deleting a branch"],
+  ["once","allowPush true: push :branch asks","git push origin :story/x","",0,"deleting a branch"],
   ["main","orchestrator: git rebase on main is blocked","git rebase story/x","",2,"is blocked"],
   ["main","orchestrator: git cherry-pick on main is blocked","git cherry-pick abc123","",2,"is blocked"],
   ["main","orchestrator: git pull --ff-only on main passes","git pull --ff-only","",0,""],

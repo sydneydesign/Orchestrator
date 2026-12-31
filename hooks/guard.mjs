@@ -800,6 +800,8 @@ function gitOnlyReads(args) {
 
 // A program's bare name: /usr/bin/npm, npm.cmd and NPM.EXE are npm.
 const progName = (t) => String(t ?? "").replace(/^.*[\\/]/, "").toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
+// A sed without -i prints lines and changes no file: it reads, like cat.
+const sedPrints = (t) => /^g?sed$/.test(progName(t[0])) && !t.some((x) => /^(-[A-Za-z]*i|--in-place)/.test(x));
 // The words after the program that are not flags. Fail closed: a flag's value counts as a word.
 const plainWords = (t) => t.slice(1).filter((x) => !x.startsWith("-")).map((x) => x.toLowerCase());
 // A package manager or toolchain that changes the project's dependencies or installs a tool.
@@ -1122,7 +1124,7 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
     // Redirections write too: split "x>file" and "> file" into their own tokens.
     const split = (raw.bare?.slice(s) ?? tokens).flatMap((t) => t.split(/(>>?)/)).filter(Boolean);
     const redirTargets = split.filter((t, i) => i > 0 && /^>>?$/.test(split[i - 1])).map((t) => expand(raw.restore?.(t) ?? t));
-    if (WRITERS.test(tokens[0])) checkPaths(args, here);
+    if (WRITERS.test(tokens[0]) && !sedPrints(tokens)) checkPaths(args, here);
     if (REMOVERS.test(tokens[0])) checkPaths(/^(mv|move|move-item|mi)$/i.test(tokens[0]) ? args.slice(0, -1) : args, here, true);
     if (redirTargets.length) checkPaths(redirTargets, here);
     if (roleRules) {
@@ -1136,7 +1138,7 @@ if (input.hook_event_name === "PreToolUse" && ["Bash", "PowerShell"].includes(in
       if (changesDependencies(tokens)) block(`${agentType} is read-only. It does not change dependencies or install tools. Report what you need installed.`);
       // A role set in .orchestrator.json → roles is held to the wider list (touch, mkdir, New-Item).
       const writes = roleEntry ? ROLE_WRITERS : WRITERS;
-      const targets = [...(writes.test(tokens[0]) ? args.filter((t) => !t.startsWith("-")) : []), ...redirTargets]
+      const targets = [...(writes.test(tokens[0]) && !sedPrints(tokens) ? args.filter((t) => !t.startsWith("-")) : []), ...redirTargets]
         .filter((t) => !/^&?\d*$/.test(t) && !NULL_DEVICE.test(t));
       // A variable left unresolved could hold ../ and climb out of the temp folder; after a lost cd, so could a relative path.
       // A loop exemption was tried in 0.13.1 and dropped: each review found another way to set the variable

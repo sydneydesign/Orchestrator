@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1 — 2026-12-31
+
+The guard lets a `sed` that only prints read any file.
+
+- `sed` without `-i` counted as a write, so `sed -n 1,40p <locked test>` was blocked, and so was a loop that printed files. On 2026-12-30 and 31, 36 of the 130 blocked commands that could be replayed were stopped only by this. `sed -i`, and a `sed` with its output sent to a guarded file, stay blocked.
+- Known, unchanged: `sed`'s own `w` command writes a file, and the guard does not read sed scripts.
+
 ## 1.1.0 — 2026-12-31
 
 A project can drop the second question before a merge.

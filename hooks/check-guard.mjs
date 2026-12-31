@@ -54,6 +54,8 @@ const ROLES = { git: { protectedBranches: ["main"] }, storiesDir: "product", pro
 } };
 dirs.roles = repo("explore/x", ROLES, "roles");
 dirs.rolesStory = repo("story/x", ROLES, "roles-story");
+// A project whose own procedure replaces the plugin's.
+dirs.alone = repo("story/x", { ...ROLES, procedureAlone: true }, "alone");
 // story/y has a commit of its own, so resetting main onto it moves main.
 for (const a of [["switch", "-q", "-c", "story/y"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "y"], ["switch", "-q", "main"]])
   execFileSync("git", a, { cwd: dirs.main, stdio: "ignore" });
@@ -442,6 +444,7 @@ const cases = [
   ["rolesStory","auditor (readOnly: true in roles) cannot write","src/data/a.ts","auditor",2,"read-only","Write"],
   ["rolesStory","viewer (readOnly: true in roles) cannot write","src/data/a.ts","x:viewer",2,"read-only","Write"],
   ["rolesStory","viewer (readOnly: true in roles) cannot touch","touch src/x","viewer",2,"read-only"],
+  ["alone","procedureAlone: session start names only the project's procedure","","",0,"It is the only procedure: do not load orchestrator:orchestrate. Other sessions","SessionStart"],
   ["rolesStory","session start names the project's procedure","","",0,"load the project's procedure","SessionStart"],
   ["rolesStory","a role cannot load the project's procedure skill","proj","builder",2,"for the main session","Skill"],
   ["rolesStory","a role cannot load it with a plugin prefix","x:proj","designer",2,"for the main session","Skill"],

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 — 2026-12-31
+
+A project's own procedure can replace the plugin's.
+
+- `procedureAlone: true` in `.orchestrator.json`, next to `procedure`: a session loads only the project's skill. Before, it always loaded `orchestrate` first, and a project that worked in another way used its text to cancel it. Without the key nothing changes. The guard, the ledger and the scripts work the same.
+
 ## 1.1.1 — 2026-12-31
 
 The guard lets a `sed` that only prints read any file.

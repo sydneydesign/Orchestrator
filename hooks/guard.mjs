@@ -295,11 +295,14 @@ if (input.hook_event_name === "SessionStart") {
     : main ? ` This session opened in the main checkout (${main}). It stays on ${protectedBranches[0]}: run each block in a worktree under ${path.join(main, ".claude", "worktrees")}.` : "";
   const others = Object.values(main ? liveClaims(main) : {}).filter((c) => c.session !== session);
   const busy = others.length ? ` Other sessions work now in: ${others.map((c) => `${c.folder} (${c.branch ?? "detached"}, active ${ago(c.at)})`).join("; ")}. Leave those folders and branches to them.` : "";
-  // .orchestrator.json → procedure: the project's own skill, loaded on top of the plugin's.
-  const procedure = typeof config.procedure === "string" && config.procedure.trim()
-    ? ` Right after orchestrate, load the project's procedure at ${path.join(root, config.procedure)} and follow it too: where its rules conflict with the plugin's, the project's rules win.` : "";
+  // .orchestrator.json → procedure: the project's own skill, loaded on top of the plugin's, or instead of it with
+  // procedureAlone: true. (A project's layer spent its text cancelling the procedure it sat on.)
+  const own = typeof config.procedure === "string" && config.procedure.trim() ? path.join(root, config.procedure) : null;
+  const alone = own && config.procedureAlone === true;
+  const procedure = own && !alone
+    ? ` Right after orchestrate, load the project's procedure at ${own} and follow it too: where its rules conflict with the plugin's, the project's rules win.` : "";
   process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart",
-    additionalContext: "This project uses orchestrator: load the orchestrator:orchestrate skill before you change anything. Other sessions may work in this repository at the same time, each on its own topic."
+    additionalContext: (alone ? `This project has its own way of working: load ${own} before you change anything. It is the only procedure: do not load orchestrator:orchestrate.` : "This project uses orchestrator: load the orchestrator:orchestrate skill before you change anything.") + " Other sessions may work in this repository at the same time, each on its own topic."
       + procedure
       + (ledger ? ` The shared ledger is ${ledger}: read it, and keep your own section current.` : "")
       + where + busy + off + legacy + unset + (debt ? ` ${debt}` : "")
